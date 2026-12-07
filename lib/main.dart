@@ -1,0 +1,327 @@
+import 'dart:async';
+import 'dart:convert';
+import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:web_socket_channel/web_socket_channel.dart';
+
+const host = 'msn.jctecnologia.xyz';
+const azul = Color(0xFF1F5FA8);
+const celeste = Color(0xFFD6E9FB);
+const estados = {'available': 'Disponible', 'busy': 'Ocupado', 'away': 'Ausente', 'invisible': 'Invisible'};
+const colores = {'available': Colors.green, 'busy': Colors.red, 'away': Colors.orange};
+
+String token = '', yo = '', miNombre = '';
+final eventos = StreamController<Map<String, dynamic>>.broadcast();
+WebSocketChannel? canal;
+Timer? reintento;
+
+Future<dynamic> api(String metodo, String ruta, [Map? cuerpo]) async {
+  final req = http.Request(metodo, Uri.parse('https://$host/api/$ruta'));
+  req.headers['Content-Type'] = 'application/json';
+  if (token.isNotEmpty) req.headers['Authorization'] = 'Bearer $token';
+  if (cuerpo != null) req.body = jsonEncode(cuerpo);
+  final res = await http.Response.fromStream(await req.send().timeout(const Duration(seconds: 25)));
+  final datos = jsonDecode(utf8.decode(res.bodyBytes));
+  if (res.statusCode >= 300) throw datos['error'] ?? 'Error ${res.statusCode}';
+  return datos;
+}
+
+void conectar() {
+  reintento?.cancel();
+  if (token.isEmpty) return;
+  final c = WebSocketChannel.connect(Uri.parse('wss://$host/ws?token=$token'));
+  canal = c;
+  c.ready.catchError((_) {});
+  void caido() {
+    if (canal != c || token.isEmpty) return;
+    reintento?.cancel();
+    reintento = Timer(const Duration(seconds: 5), conectar);
+  }
+  c.stream.listen((d) => eventos.add(jsonDecode(d as String)), onDone: caido, onError: (_) => caido());
+}
+
+void aviso(BuildContext c, Object e) =>
+    ScaffoldMessenger.of(c).showSnackBar(SnackBar(content: Text('$e')));
+
+PreferredSizeWidget barra(String titulo, String sub, [List<Widget>? acciones]) => AppBar(
+      foregroundColor: Colors.white,
+      actions: acciones,
+      flexibleSpace: Container(
+          decoration: const BoxDecoration(
+              gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [Color(0xFF5BA3E0), azul]))),
+      title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(titulo, style: const TextStyle(fontSize: 18)),
+        if (sub.isNotEmpty) Text(sub, style: const TextStyle(fontSize: 12)),
+      ]),
+    );
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  final p = await SharedPreferences.getInstance();
+  token = p.getString('token') ?? '';
+  yo = p.getString('yo') ?? '';
+  miNombre = p.getString('nombre') ?? '';
+  conectar();
+  runApp(MaterialApp(
+    title: 'Messenger Casa',
+    debugShowCheckedModeBanner: false,
+    theme: ThemeData(colorSchemeSeed: azul, scaffoldBackgroundColor: Colors.white),
+    home: token.isEmpty ? const Entrar() : const Contactos(),
+  ));
+}
+
+class Entrar extends StatefulWidget {
+  const Entrar({super.key});
+  @override
+  State<Entrar> createState() => _Entrar();
+}
+
+class _Entrar extends State<Entrar> {
+  final usuario = TextEditingController(), clave = TextEditingController();
+  bool ocupado = false;
+
+  Future<void> entrar() async {
+    setState(() => ocupado = true);
+    try {
+      final r = await api('POST', 'login', {'username': usuario.text.trim(), 'password': clave.text});
+      token = r['token'];
+      yo = r['user']['username'];
+      miNombre = r['user']['display_name'];
+      final p = await SharedPreferences.getInstance();
+      await p.setString('token', token);
+      await p.setString('yo', yo);
+      await p.setString('nombre', miNombre);
+      conectar();
+      if (mounted) Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => const Contactos()));
+    } catch (e) {
+      if (mounted) {
+        aviso(context, e);
+        setState(() => ocupado = false);
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        backgroundColor: celeste,
+        appBar: barra('Messenger Casa', ''),
+        body: ListView(padding: const EdgeInsets.all(32), children: [
+          const Icon(Icons.people, size: 90, color: azul),
+          TextField(controller: usuario, autocorrect: false, decoration: const InputDecoration(labelText: 'Usuario')),
+          TextField(controller: clave, obscureText: true, decoration: const InputDecoration(labelText: 'Contraseña')),
+          const SizedBox(height: 24),
+          FilledButton(onPressed: ocupado ? null : entrar, child: Text(ocupado ? 'Conectando...' : 'Iniciar sesión')),
+        ]),
+      );
+}
+
+class Contactos extends StatefulWidget {
+  const Contactos({super.key});
+  @override
+  State<Contactos> createState() => _Contactos();
+}
+
+class _Contactos extends State<Contactos> {
+  List lista = [];
+  String miEstado = 'available';
+  StreamSubscription? sub;
+
+  @override
+  void initState() {
+    super.initState();
+    sub = eventos.stream.listen((e) {
+      if (e['type'] != 'typing') cargar();
+    });
+    cargar();
+  }
+
+  @override
+  void dispose() {
+    sub?.cancel();
+    super.dispose();
+  }
+
+  Future<void> cargar() async {
+    try {
+      final me = await api('GET', 'me');
+      final r = await api('GET', 'contacts');
+      if (mounted) setState(() { lista = r; miEstado = me['status']; });
+    } catch (e) {
+      if (e == 'No autorizado.') {
+        salir();
+      } else if (mounted) {
+        aviso(context, e);
+      }
+    }
+  }
+
+  Future<void> salir() async {
+    if (token.isEmpty) return;
+    token = '';
+    reintento?.cancel();
+    canal?.sink.close();
+    (await SharedPreferences.getInstance()).clear();
+    if (mounted) {
+      Navigator.pushAndRemoveUntil(context, MaterialPageRoute(builder: (_) => const Entrar()), (_) => false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: barra(miNombre, estados[miEstado] ?? '', [
+          PopupMenuButton<String>(
+            onSelected: (v) async {
+              if (v == 'salir') return salir();
+              try {
+                await api('PUT', 'me', {'status': v});
+                cargar();
+              } catch (e) {
+                if (context.mounted) aviso(context, e);
+              }
+            },
+            itemBuilder: (_) => [
+              for (final s in estados.entries) PopupMenuItem(value: s.key, child: Text(s.value)),
+              const PopupMenuItem(value: 'salir', child: Text('Cerrar sesión')),
+            ],
+          )
+        ]),
+        body: RefreshIndicator(
+          onRefresh: cargar,
+          child: ListView(children: [
+            for (final c in lista)
+              ListTile(
+                leading: Icon(Icons.person, size: 40, color: colores[c['status']] ?? Colors.grey),
+                title: Text('${c['display_name']} (${estados[c['status']] ?? 'Desconectado'})'),
+                trailing: c['unread'] > 0 ? Badge(label: Text('${c['unread']}')) : null,
+                onTap: () async {
+                  await Navigator.push(context, MaterialPageRoute(builder: (_) => Chat(c)));
+                  cargar();
+                },
+              ),
+          ]),
+        ),
+      );
+}
+
+class Chat extends StatefulWidget {
+  final Map contacto;
+  const Chat(this.contacto, {super.key});
+  @override
+  State<Chat> createState() => _Chat();
+}
+
+class _Chat extends State<Chat> {
+  final texto = TextEditingController();
+  List mensajes = [];
+  bool escribiendo = false, enviando = false;
+  Timer? apagar;
+  DateTime ultimoAviso = DateTime(2000);
+  StreamSubscription? sub;
+  String get otro => widget.contacto['username'];
+
+  @override
+  void initState() {
+    super.initState();
+    sub = eventos.stream.listen((e) {
+      if (e['type'] == 'typing' && e['from'] == otro) {
+        setState(() => escribiendo = true);
+        apagar?.cancel();
+        apagar = Timer(const Duration(seconds: 3), () => setState(() => escribiendo = false));
+      } else if (e['type'] == 'hello' || e['type'] == 'read' || (e['type'] == 'message' && e['message']['from'] == otro)) {
+        cargar();
+      }
+    });
+    cargar();
+  }
+
+  @override
+  void dispose() {
+    sub?.cancel();
+    apagar?.cancel();
+    super.dispose();
+  }
+
+  Future<void> cargar() async {
+    try {
+      final r = await api('GET', 'messages/$otro?limit=200');
+      if (!mounted) return;
+      setState(() => mensajes = r);
+      await api('POST', 'messages/$otro/read');
+    } catch (e) {
+      if (mounted) aviso(context, e);
+    }
+  }
+
+  Future<void> enviar() async {
+    final t = texto.text.trim();
+    if (t.isEmpty || enviando) return;
+    enviando = true;
+    try {
+      await api('POST', 'messages/$otro', {'text': t});
+      texto.clear();
+      await cargar();
+    } catch (e) {
+      if (mounted) aviso(context, e);
+    }
+    enviando = false;
+  }
+
+  Widget linea(Map m) {
+    final mio = m['from'] == yo;
+    final h = DateTime.fromMillisecondsSinceEpoch(m['created_at']);
+    final hora = '${h.day}/${h.month} ${h.hour}:${h.minute.toString().padLeft(2, '0')}';
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('${mio ? miNombre : widget.contacto['display_name']} dice:  ($hora)${mio && m['read_at'] != null ? '  ✓ leído' : ''}',
+            style: const TextStyle(color: Colors.grey, fontSize: 12)),
+        Padding(
+          padding: const EdgeInsets.only(left: 12),
+          child: SelectableText(m['type'] == 'text' ? m['text'] : '📎 ${m['file']?['name']}',
+              style: TextStyle(fontSize: 16, color: mio ? Colors.black : azul)),
+        ),
+      ]),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: barra(widget.contacto['display_name'], escribiendo ? 'está escribiendo un mensaje...' : widget.contacto['status_text']),
+        body: SafeArea(
+          child: Column(children: [
+            Expanded(
+              child: ListView.builder(
+                reverse: true,
+                itemCount: mensajes.length,
+                itemBuilder: (_, i) => linea(mensajes[mensajes.length - 1 - i]),
+              ),
+            ),
+            Container(
+              color: celeste,
+              padding: const EdgeInsets.all(8),
+              child: Row(children: [
+                Expanded(
+                  child: TextField(
+                    controller: texto,
+                    minLines: 1,
+                    maxLines: 4,
+                    decoration: const InputDecoration(filled: true, fillColor: Colors.white, hintText: 'Escribe un mensaje'),
+                    onChanged: (_) {
+                      if (DateTime.now().difference(ultimoAviso).inSeconds < 2) return;
+                      ultimoAviso = DateTime.now();
+                      canal?.sink.add(jsonEncode({'type': 'typing', 'to': otro}));
+                    },
+                  ),
+                ),
+                const SizedBox(width: 8),
+                FilledButton(onPressed: enviar, child: const Text('Enviar')),
+              ]),
+            ),
+          ]),
+        ),
+      );
+}
