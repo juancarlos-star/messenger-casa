@@ -1,7 +1,7 @@
 name: msn_casa
 description: Chat familiar estilo Messenger clasico
 publish_to: none
-version: 0.3.0+3
+version: 0.4.0+4
 environment:
   sdk: '>=3.3.0 <4.0.0'
 dependencies:
@@ -14,5 +14,7 @@ dependencies:
   open_filex: ^4.7.0
   mime: ^1.0.5
   http_parser: ^4.0.2
+  image_picker: ^1.1.2
+  video_player: ^2.9.2
 flutter:
   uses-material-design: true
