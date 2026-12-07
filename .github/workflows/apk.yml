@@ -1,0 +1,36 @@
+name: Crear APK
+on: [push, workflow_dispatch]
+permissions:
+  contents: write
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: subosito/flutter-action@v2
+        with: { channel: stable }
+      - name: Firma fija (para actualizar sin desinstalar)
+        run: |
+          if [ ! -f firma.keystore ]; then
+            keytool -genkeypair -keystore firma.keystore -storepass android -keypass android -alias androiddebugkey -keyalg RSA -validity 10000 -dname "CN=msn"
+            git config user.name bot
+            git config user.email bot@users.noreply.github.com
+            git add firma.keystore
+            git commit -m "firma [skip ci]"
+            git push
+          fi
+          mkdir -p ~/.android && cp firma.keystore ~/.android/debug.keystore
+      - run: flutter create . --platforms=android --project-name msn_casa --org xyz.jctecnologia
+      - name: Permiso de internet y nombre
+        run: |
+          M=android/app/src/main/AndroidManifest.xml
+          sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET"/>\n    <application|' $M
+          sed -i 's|android:label="[^"]*"|android:label="Messenger Casa"|' $M
+      - run: flutter pub get
+      - run: flutter build apk --release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: messenger-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
