@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'llamada.dart';
+import 'wlm.dart';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -120,6 +121,18 @@ PreferredSizeWidget barra(String titulo, [List<Widget>? acciones]) => AppBar(
     );
 
 AppLifecycleListener? ciclo;
+bool enSelector = false;
+
+// Al elegir una foto o un archivo la app sale y vuelve: no debe sonar "abrir" en ese caso.
+Future<T> sinSonido<T>(Future<T> Function() f) async {
+  enSelector = true;
+  try {
+    return await f();
+  } finally {
+    Future.delayed(const Duration(seconds: 2), () => enSelector = false);
+  }
+}
+
 void sonar(String n) {
   final p = AudioPlayer();
   p.onPlayerComplete.listen((_) => p.dispose());
@@ -138,7 +151,9 @@ Future<void> main() async {
     if (e['type'] == 'message') sonar('mensaje');
     if (e['type'] == 'buzz') sonar('zumbido');
   });
-  ciclo = AppLifecycleListener(onShow: () => sonar('abrir'));
+  ciclo = AppLifecycleListener(onShow: () {
+    if (!enSelector) sonar('abrir');
+  });
   sonar('abrir');
   escucharLlamadas();
   runApp(MaterialApp(
@@ -322,7 +337,7 @@ class _Contactos extends State<Contactos> {
   void initState() {
     super.initState();
     sub = eventos.stream.listen((e) {
-      if (e['type'] != 'typing') cargar();
+      if (['message', 'read', 'presence', 'hello'].contains(e['type'])) cargar();
     });
     cargar();
   }
@@ -367,7 +382,7 @@ class _Contactos extends State<Contactos> {
 
   Future<void> elegirFoto(ImageSource origen) async {
     try {
-      final x = await ImagePicker().pickImage(source: origen, maxWidth: 800, maxHeight: 800, imageQuality: 85);
+      final x = await sinSonido(() => ImagePicker().pickImage(source: origen, maxWidth: 800, maxHeight: 800, imageQuality: 85));
       if (x == null) return;
       await subirArchivo('PUT', 'me/avatar', x.path, x.name);
       await cargar();
@@ -436,6 +451,520 @@ class _Contactos extends State<Contactos> {
       if (mounted) aviso(context, e);
     }
   }
+  int get sinLeer => lista.fold<int>(0, (a, c) => a + ((c['unread'] ?? 0) as int));
+
+  Future<void> abrirSinLeer() async {
+    final c = lista.firstWhere((x) => ((x['unread'] ?? 0) as int) > 0, orElse: () => null);
+    if (c == null) return;
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => Chat(c)));
+    cargar();
+  }
+
+  Widget cabecera() => Container(
+        margin: const EdgeInsets.fromLTRB(8, 8, 8, 6),
+        padding: const EdgeInsets.fromLTRB(10, 10, 8, 8),
+        decoration: BoxDecoration(
+          gradient: const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFFDDEEF3), Color(0xFFF7FAFB)]),
+          border: Border.all(color: const Color(0xFF9FBBCC)),
+          borderRadius: BorderRadius.circular(4),
+        ),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          GestureDetector(onTap: menuFoto, child: Avatar(yo, miAvatar, 72, miEstado)),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              PopupMenuButton<String>(
+                padding: EdgeInsets.zero,
+                onSelected: (v) async {
+                  try {
+                    await api('PUT', 'me', {'status': v});
+                    cargar();
+                  } catch (e) {
+                    if (mounted) aviso(context, e);
+                  }
+                },
+                itemBuilder: (_) => [for (final s in estados.entries) PopupMenuItem(value: s.key, child: Text(s.value))],
+                child: Row(children: [
+                  Flexible(
+                    child: Text.rich(
+                      TextSpan(children: [
+                        TextSpan(text: miNombre, style: const TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF1B2B3C))),
+                        TextSpan(text: '  (${estados[miEstado] ?? ''})', style: const TextStyle(color: Color(0xFF3A4A5A))),
+                      ]),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 17),
+                    ),
+                  ),
+                  const Icon(Icons.arrow_drop_down, color: Color(0xFF5A6C7D)),
+                ]),
+              ),
+              InkWell(
+                onTap: editarMensaje,
+                child: Row(children: [
+                  Flexible(
+                    child: Text(miMensaje.isEmpty ? '<Escribe un mensaje personal>' : miMensaje,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(color: const Color(0xFF6B7A88), fontSize: 15, fontStyle: miMensaje.isEmpty ? FontStyle.italic : FontStyle.normal)),
+                  ),
+                  const Icon(Icons.arrow_drop_down, color: Color(0xFF5A6C7D)),
+                ]),
+              ),
+              const SizedBox(height: 6),
+              InkWell(
+                onTap: abrirSinLeer,
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  const SobreWlm(),
+                  const SizedBox(width: 6),
+                  Text('($sinLeer)',
+                      style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: sinLeer > 0 ? FontWeight.bold : FontWeight.normal,
+                          color: sinLeer > 0 ? azul : const Color(0xFF3A4A5A))),
+                ]),
+              ),
+            ]),
+          ),
+        ]),
+      );
+
+  Widget buscador() => Padding(
+        padding: const EdgeInsets.fromLTRB(8, 2, 8, 6),
+        child: Row(children: [
+          const MunecoPar(tam: 26),
+          const SizedBox(width: 8),
+          Expanded(
+            child: TextField(
+              onChanged: (v) => setState(() => filtro = v),
+              decoration: InputDecoration(
+                isDense: true,
+                filled: true,
+                fillColor: Colors.white,
+                hintText: 'Buscar un contacto',
+                hintStyle: const TextStyle(color: Color(0xFF9AA7B3)),
+                contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(2), borderSide: const BorderSide(color: Color(0xFFB7C6D3))),
+              ),
+            ),
+          ),
+        ]),
+      );
+
+  Widget grupo(String id, String titulo, List items) {
+    final abierto = !cerrados.contains(id);
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      InkWell(
+        onTap: () => setState(() {
+          if (abierto) {
+            cerrados.add(id);
+          } else {
+            cerrados.remove(id);
+          }
+        }),
+        child: Container(
+          width: double.infinity,
+          color: const Color(0xFFD7E6F2),
+          padding: const EdgeInsets.fromLTRB(6, 5, 10, 5),
+          child: Row(children: [
+            Icon(abierto ? Icons.expand_more : Icons.chevron_right, size: 20, color: const Color(0xFF6B8199)),
+            const SizedBox(width: 4),
+            Text('$titulo ( ${items.length} )', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: Color(0xFF1D3A5C))),
+          ]),
+        ),
+      ),
+      if (abierto) for (final c in items) fila(c),
+    ]);
+  }
+
+  Widget fila(Map c) {
+    final estado = '${c['status']}';
+    final off = estado == 'offline';
+    final msg = '${c['status_text'] ?? ''}';
+    final n = (c['unread'] ?? 0) as int;
+    return InkWell(
+      onTap: () async {
+        await Navigator.push(context, MaterialPageRoute(builder: (_) => Chat(c)));
+        cargar();
+      },
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(26, 5, 12, 5),
+        child: Row(children: [
+          MunecoWlm(estado, tam: 24),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text.rich(
+              TextSpan(children: [
+                TextSpan(
+                    text: '${c['display_name']}',
+                    style: TextStyle(color: off ? const Color(0xFF7D8791) : const Color(0xFF111111), fontWeight: n > 0 ? FontWeight.bold : FontWeight.normal)),
+                if (msg.isNotEmpty) TextSpan(text: ' - $msg', style: const TextStyle(color: Color(0xFF8A949E))),
+              ]),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 15),
+            ),
+          ),
+          if (n > 0) Text('($n)', style: const TextStyle(fontWeight: FontWeight.bold, color: azul, fontSize: 15)),
+        ]),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final visibles = lista.where((c) => '${c['display_name']}'.toLowerCase().contains(filtro.toLowerCase())).toList();
+    final conectados = visibles.where((c) => c['status'] != 'offline').toList();
+    final desconectados = visibles.where((c) => c['status'] == 'offline').toList();
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.light,
+      child: Scaffold(
+        backgroundColor: const Color(0xFFDCE9F4),
+        body: Column(children: [
+          BarraWlm('Messenger Casa', acciones: [
+            PopupMenuButton<String>(
+              icon: const Icon(Icons.more_vert, color: Colors.white),
+              onSelected: (v) {
+                if (v == 'foto') menuFoto();
+                if (v == 'salir') salir();
+              },
+              itemBuilder: (_) => const [
+                PopupMenuItem(value: 'foto', child: Text('Cambiar mi foto')),
+                PopupMenuItem(value: 'salir', child: Text('Cerrar sesión')),
+              ],
+            ),
+          ]),
+          Expanded(
+            child: SafeArea(
+              top: false,
+              child: Column(children: [
+                cabecera(),
+                buscador(),
+                Expanded(
+                  child: Container(
+                    margin: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+                    decoration: BoxDecoration(color: Colors.white, border: Border.all(color: const Color(0xFFA9BFD1))),
+                    child: RefreshIndicator(
+                      onRefresh: cargar,
+                      child: ListView(physics: const AlwaysScrollableScrollPhysics(), children: [
+                        grupo('on', 'Conectados', conectados),
+                        grupo('off', 'Desconectados', desconectados),
+                      ]),
+                    ),
+                  ),
+                ),
+              ]),
+            ),
+          ),
+        ]),
+      ),
+    );
+  }
+}
+
+// ---------- Ventana de conversación ----------
+class Chat extends StatefulWidget {
+  final Map contacto;
+  const Chat(this.contacto, {super.key});
+  @override
+  State<Chat> createState() => _Chat();
+}
+
+class _Chat extends State<Chat> {
+  final texto = TextEditingController();
+  late Map contacto = widget.contacto;
+  List mensajes = [];
+  bool escribiendo = false, enviando = false, subiendo = false, emojis = false;
+  Map? pend; // archivo elegido, pendiente de enviar
+  Timer? apagar;
+  DateTime ultimoAviso = DateTime(2000);
+  StreamSubscription? sub;
+  String get otro => contacto['username'];
+
+  double salto = 0;
+  Timer? temblor;
+  DateTime ultimoZumbido = DateTime(2000);
+  final locales = <Map>[];
+
+  void anotar(String t) {
+    if (mounted) setState(() => locales.add({'sistema': true, 'text': t, 'created_at': DateTime.now().millisecondsSinceEpoch}));
+  }
+
+  // La ventana tiembla unos instantes (zumbido)
+  void temblar() {
+    temblor?.cancel();
+    var n = 0;
+    temblor = Timer.periodic(const Duration(milliseconds: 40), (t) {
+      n++;
+      if (n > 20 || !mounted) {
+        t.cancel();
+        if (mounted) setState(() => salto = 0);
+        return;
+      }
+      setState(() => salto = (n.isEven ? 1 : -1) * 14.0 * (1 - n / 20));
+    });
+  }
+
+  void zumbar() {
+    if (DateTime.now().difference(ultimoZumbido).inSeconds < 4) {
+      aviso(context, 'Espera unos segundos para enviar otro zumbido.');
+      return;
+    }
+    ultimoZumbido = DateTime.now();
+    canal?.sink.add(jsonEncode({'type': 'buzz', 'to': otro}));
+    sonar('zumbido');
+    temblar();
+    anotar('Has enviado un zumbido.');
+  }
+
+  void recibirZumbido() {
+    temblar();
+    anotar('${contacto['display_name']} te ha enviado un zumbido.');
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    sub = eventos.stream.listen((e) {
+      if (e['type'] == 'typing' && e['from'] == otro) {
+        setState(() => escribiendo = true);
+        apagar?.cancel();
+        apagar = Timer(const Duration(seconds: 3), () {
+          if (mounted) setState(() => escribiendo = false);
+        });
+      } else if (e['type'] == 'presence' && e['user']['username'] == otro) {
+        setState(() => contacto = {...contacto, ...(e['user'] as Map)});
+      } else if (e['type'] == 'buzz' && (e['from'] == null || e['from'] == otro)) {
+        recibirZumbido();
+      } else if (e['type'] == 'hello' || e['type'] == 'read' || (e['type'] == 'message' && e['message']['from'] == otro)) {
+        cargar();
+      }
+    });
+    cargar();
+  }
+
+  @override
+  void dispose() {
+    sub?.cancel();
+    apagar?.cancel();
+    temblor?.cancel();
+    super.dispose();
+  }
+
+  Future<void> cargar() async {
+    try {
+      final r = await api('GET', 'messages/$otro?limit=200');
+      if (!mounted) return;
+      setState(() => mensajes = r);
+      await api('POST', 'messages/$otro/read');
+    } catch (e) {
+      if (mounted) aviso(context, e);
+    }
+  }
+
+  Future<void> enviar() async {
+    final t = texto.text.trim();
+    if (enviando || subiendo || (t.isEmpty && pend == null)) return;
+    enviando = true;
+    try {
+      if (pend != null) {
+        setState(() => subiendo = true);
+        await subirArchivo('POST', 'messages/$otro', pend!['path'], pend!['name'], {'text': t});
+        pend = null;
+      } else {
+        await api('POST', 'messages/$otro', {'text': t});
+      }
+      texto.clear();
+      await cargar();
+    } catch (e) {
+      if (mounted) aviso(context, e);
+    }
+    enviando = false;
+    if (mounted) setState(() => subiendo = false);
+  }
+
+  Future<void> adjuntar(FileType tipo) async {
+    try {
+      final r = await sinSonido(() => FilePicker.platform.pickFiles(type: tipo));
+      final f = r?.files.single;
+      if (f == null || f.path == null) return;
+      if (f.size > maxMb * 1024 * 1024) {
+        if (mounted) aviso(context, 'El archivo supera los $maxMb MB.');
+        return;
+      }
+      final mime = lookupMimeType(f.name) ?? '';
+      final kind = mime == 'image/svg+xml' ? 'file' : (mime.startsWith('image/') ? 'image' : (mime.startsWith('video/') ? 'video' : 'file'));
+      if (mounted) setState(() => pend = {'path': f.path!, 'name': f.name, 'size': f.size, 'kind': kind});
+    } catch (e) {
+      if (mounted) aviso(context, e);
+    }
+  }
+
+  void menuAdjuntar() => showModalBottomSheet(
+        context: context,
+        builder: (ctx) => SafeArea(
+          child: Wrap(children: [
+            ListTile(
+              leading: const Icon(Icons.photo_library),
+              title: const Text('Fotos y vídeos'),
+              onTap: () {
+                Navigator.pop(ctx);
+                adjuntar(FileType.media);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.description),
+              title: const Text('Documento o archivo'),
+              onTap: () {
+                Navigator.pop(ctx);
+                adjuntar(FileType.any);
+              },
+            ),
+          ]),
+        ),
+      );
+
+  Future<void> abrirArchivo(Map f) async {
+    aviso(context, 'Abriendo ${f['name']}...');
+    try {
+      final ruta = await bajar(f);
+      final r = await sinSonido(() => OpenFilex.open(ruta));
+      if (mounted && r.type != ResultType.done) aviso(context, 'No hay ninguna app para abrir este archivo.');
+    } catch (e) {
+      if (mounted) aviso(context, e);
+    }
+  }
+
+  Widget imagen(Map f) => GestureDetector(
+        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => Visor(f))),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(8),
+          child: Image.network(
+            'https://$host${f['url']}',
+            headers: {'Authorization': 'Bearer $token'},
+            width: 220,
+            cacheWidth: 660,
+            fit: BoxFit.cover,
+            errorBuilder: (_, __, ___) => const Icon(Icons.broken_image, size: 48),
+            loadingBuilder: (c, w, p) =>
+                p == null ? w : const SizedBox(width: 220, height: 140, child: Center(child: CircularProgressIndicator())),
+          ),
+        ),
+      );
+
+  Widget miniaturaVideo(Map f) => GestureDetector(
+        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => VisorVideo(f))),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(8),
+          child: SizedBox(
+            width: 220,
+            height: 140,
+            child: Stack(fit: StackFit.expand, children: [
+              const ColoredBox(color: Colors.black87),
+              if (f['thumb'] != null)
+                Image.network('https://$host${f['thumb']}',
+                    headers: {'Authorization': 'Bearer $token'}, fit: BoxFit.cover, cacheWidth: 660, errorBuilder: (_, __, ___) => const SizedBox()),
+              const Center(child: CircleAvatar(radius: 26, backgroundColor: Colors.black54, child: Icon(Icons.play_arrow, color: Colors.white, size: 34))),
+              Positioned(right: 8, bottom: 6, child: Text(tam(f['size']), style: const TextStyle(color: Colors.white, fontSize: 12))),
+            ]),
+          ),
+        ),
+      );
+
+  Widget cuerpo(Map m, bool mio) {
+    final color = mio ? Colors.black : azul;
+    final estilo = TextStyle(fontSize: 16, color: color);
+    final f = m['file'];
+    final t = '${m['text'] ?? ''}';
+    if (f == null) return SelectableText(t, style: estilo);
+    Widget adj;
+    if (m['type'] == 'image') {
+      adj = imagen(f);
+    } else if (m['type'] == 'video') {
+      adj = miniaturaVideo(f);
+    } else {
+      final audio = m['type'] == 'audio';
+      adj = InkWell(
+        onTap: () => abrirArchivo(f),
+        child: Container(
+          padding: const EdgeInsets.all(8),
+          decoration: BoxDecoration(color: celeste, borderRadius: BorderRadius.circular(8)),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            Icon(audio ? Icons.mic : Icons.insert_drive_file, color: azul),
+            const SizedBox(width: 8),
+            Flexible(child: Text('${audio ? 'Nota de voz' : f['name']} · ${tam(f['size'])}', style: TextStyle(color: color))),
+          ]),
+        ),
+      );
+    }
+    if (t.isEmpty) return adj;
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [adj, const SizedBox(height: 4), SelectableText(t, style: estilo)]);
+  }
+
+  Widget linea(Map m) {
+    if (m['sistema'] == true) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 12),
+        child: Center(child: Text('${m['text']}', style: const TextStyle(color: Color(0xFF6B6B6B), fontSize: 13, fontStyle: FontStyle.italic))),
+      );
+    }
+    final mio = m['from'] == yo;
+    final h = DateTime.fromMillisecondsSinceEpoch(m['created_at']);
+    final hora = '${h.day}/${h.month} ${h.hour}:${h.minute.toString().padLeft(2, '0')}';
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('${mio ? miNombre : contacto['display_name']} dice:  ($hora)${mio && m['read_at'] != null ? '  ✓ leído' : ''}',
+            style: const TextStyle(color: Colors.grey, fontSize: 12)),
+        Padding(padding: const EdgeInsets.only(left: 12), child: cuerpo(m, mio)),
+      ]),
+    );
+  }
+
+  Widget vistaPrevia() {
+    final p = pend!;
+    Widget mini;
+    switch (p['kind']) {
+      case 'image':
+        mini = Image.file(File(p['path']), fit: BoxFit.cover, cacheWidth: 240);
+        break;
+      case 'video':
+        mini = Stack(fit: StackFit.expand, children: [
+          PrevVideo(p['path']),
+          const Center(child: Icon(Icons.play_circle_fill, color: Colors.white, size: 30)),
+        ]);
+        break;
+      default:
+        mini = const ColoredBox(color: celeste, child: Icon(Icons.insert_drive_file, color: azul, size: 34));
+    }
+    return Container(
+      margin: const EdgeInsets.fromLTRB(8, 0, 8, 6),
+      padding: const EdgeInsets.all(6),
+      decoration: BoxDecoration(color: Colors.white, border: Border.all(color: borde), borderRadius: BorderRadius.circular(6)),
+      child: Row(children: [
+        ClipRRect(borderRadius: BorderRadius.circular(6), child: SizedBox(width: 72, height: 72, child: mini)),
+        const SizedBox(width: 10),
+        Expanded(child: Text('${p['name']}\n${tam(p['size'])}', maxLines: 3, overflow: TextOverflow.ellipsis)),
+        IconButton(icon: const Icon(Icons.close), onPressed: subiendo ? null : () => setState(() => pend = null)),
+      ]),
+    );
+  }
+
+  Widget panelEmojis() => Container(
+        height: 150,
+        margin: const EdgeInsets.fromLTRB(8, 0, 8, 6),
+        decoration: BoxDecoration(color: Colors.white, border: Border.all(color: borde), borderRadius: BorderRadius.circular(6)),
+        child: GridView.count(crossAxisCount: 8, children: [
+          for (final e in emojisLista)
+            InkWell(
+              onTap: () {
+                texto.text += e;
+                texto.selection = TextSelection.collapsed(offset: texto.text.length);
+              },
+              child: Center(child: Text(e, style: const TextStyle(fontSize: 24))),
+            ),
+        ]),
+      );
 
   static const _azulTexto = Color(0xFF1B4A8A);
   static const _bordeChat = Color(0xFF9DB7D5);
@@ -566,6 +1095,7 @@ class _Contactos extends State<Contactos> {
   Widget build(BuildContext context) {
     final off = contacto['status'] == 'offline';
     final nombre = '${contacto['display_name']}';
+    final todos = <Map>[...mensajes.cast<Map>(), ...locales]..sort((a, b) => (a['created_at'] as int).compareTo(b['created_at'] as int));
     return Transform.translate(
       offset: Offset(salto, 0),
       child: AnnotatedRegion<SystemUiOverlayStyle>(
@@ -609,15 +1139,15 @@ class _Contactos extends State<Contactos> {
                               child: ListView.builder(
                                 reverse: true,
                                 padding: const EdgeInsets.symmetric(vertical: 8),
-                                itemCount: mensajes.length + 1,
-                                itemBuilder: (_, i) => i == mensajes.length
+                                itemCount: todos.length + 1,
+                                itemBuilder: (_, i) => i == todos.length
                                     ? const Padding(
                                         padding: EdgeInsets.fromLTRB(14, 6, 14, 10),
                                         child: Text(
                                             'Nunca facilites tu contraseña ni el número de tu tarjeta de crédito en una conversación de mensajería instantánea.',
                                             style: TextStyle(fontSize: 14, color: Color(0xFF6B6B6B))),
                                       )
-                                    : linea(mensajes[mensajes.length - 1 - i]),
+                                    : linea(todos[todos.length - 1 - i]),
                               ),
                             ),
                           ),
