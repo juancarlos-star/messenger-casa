@@ -975,22 +975,33 @@ class _Chat extends State<Chat> {
   Widget cabecera() {
     final estado = estados[contacto['status']] ?? 'Desconectado';
     return Container(
-      height: 48,
+      height: 56,
       decoration: const BoxDecoration(
-          gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFFBFD8F1), Color(0xFFE9F1FB)])),
+          gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              stops: [0, .49, .5, 1],
+              colors: [Color(0xFF7FB6EA), Color(0xFF4A8FD3), Color(0xFF2F74BC), Color(0xFF3F8BD0)]),
+          border: Border(bottom: BorderSide(color: Color(0xFF1D5490), width: 2))),
       child: Row(children: [
         IconButton(
             padding: EdgeInsets.zero,
-            icon: const Icon(Icons.arrow_left, size: 40, color: Color(0xFF1E73D2)),
+            icon: const Icon(Icons.arrow_left, size: 40, color: Colors.white),
             onPressed: () => Navigator.pop(context)),
-        Icon(Icons.person, size: 30, color: colorEstado(contacto['status'])),
+        Container(
+            width: 14,
+            height: 14,
+            decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: colorEstado(contacto['status']),
+                border: Border.all(color: Colors.white, width: 2))),
         const SizedBox(width: 8),
         Expanded(
           child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text('${contacto['display_name']} ($estado)',
-                maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: Colors.black)),
+                maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: Colors.white)),
             if ((contacto['status_text'] ?? '') != '')
-              Text(contacto['status_text'], maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14, color: Colors.black54)),
+              Text(contacto['status_text'], maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14, color: Colors.white70)),
           ]),
         ),
       ]),
@@ -1004,7 +1015,18 @@ class _Chat extends State<Chat> {
         child: InkWell(
           onTap: accion,
           child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-            Icon(icono, size: 30, color: accion == null ? Colors.grey : color),
+            Container(
+              width: 36,
+              height: 36,
+              decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [Color.lerp(accion == null ? Colors.grey : color, Colors.white, .55)!, accion == null ? Colors.grey : color]),
+                  boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 3, offset: Offset(0, 2))]),
+              child: Icon(icono, size: 22, color: Colors.white),
+            ),
             const SizedBox(height: 2),
             Text(texto, style: const TextStyle(fontSize: 13, color: _azulTexto)),
           ]),
@@ -1012,8 +1034,10 @@ class _Chat extends State<Chat> {
       );
 
   Widget barraBotones() => Container(
-        height: 56,
-        decoration: const BoxDecoration(color: Color(0xFFF2F6FB), border: Border(bottom: BorderSide(color: Color(0xFFB5CBE4)))),
+        height: 66,
+        decoration: const BoxDecoration(
+            gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFFFFFFFF), Color(0xFFD5E6F7)]),
+            border: Border(bottom: BorderSide(color: Color(0xFF9DB7D5)))),
         child: ListView(scrollDirection: Axis.horizontal, children: [
           botonSuperior(Icons.person_add, const Color(0xFF3A9B3A), 'Invitar', pronto),
           botonSuperior(Icons.call, const Color(0xFF3A9B3A), 'Llamar', () => llamarA(false)),
@@ -1058,10 +1082,14 @@ class _Chat extends State<Chat> {
           height: 32,
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(4),
-            border: Border.all(color: const Color(0xFF8E8F8F)),
-            gradient: const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFFF8F8F8), Color(0xFFDADADA)]),
+            border: Border.all(color: const Color(0xFF1D5490)),
+            gradient: const LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                stops: [0, .49, .5, 1],
+                colors: [Color(0xFF8CC0EE), Color(0xFF4A8FD3), Color(0xFF2F74BC), Color(0xFF4A8FD3)]),
           ),
-          child: Center(child: Text('Enviar', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w500, color: activo ? Colors.black : Colors.black38))),
+          child: Center(child: Text('Enviar', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w500, color: activo ? Colors.white : Colors.white54))),
         ),
       ),
     );
