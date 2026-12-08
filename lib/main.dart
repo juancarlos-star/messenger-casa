@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'llamada.dart';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -138,7 +139,9 @@ Future<void> main() async {
   });
   ciclo = AppLifecycleListener(onShow: () => sonar('abrir'));
   sonar('abrir');
+  escucharLlamadas();
   runApp(MaterialApp(
+    navigatorKey: nav,
     title: 'Messenger Casa',
     debugShowCheckedModeBanner: false,
     theme: ThemeData(colorSchemeSeed: azul, scaffoldBackgroundColor: Colors.white),
@@ -877,7 +880,12 @@ class _Chat extends State<Chat> {
           const SizedBox(width: 8),
           Expanded(
             child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Row(children: [
+              Wrap(children: [
+                for (final v in [false, true])
+                  IconButton(
+                      visualDensity: VisualDensity.compact,
+                      icon: Icon(v ? Icons.videocam : Icons.call, color: Colors.green),
+                      onPressed: () => contacto['status'] == 'offline' ? aviso(context, 'No está conectado.') : llamar(otro, '${contacto['display_name']}', v)),
                 IconButton(
                     visualDensity: VisualDensity.compact,
                     icon: const Icon(Icons.emoji_emotions, color: Colors.amber),

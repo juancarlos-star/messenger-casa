@@ -1,0 +1,214 @@
+import 'dart:async';
+import 'dart:convert';
+import 'package:flutter/material.dart';
+import 'package:flutter_webrtc/flutter_webrtc.dart';
+import 'main.dart';
+
+final nav = GlobalKey<NavigatorState>();
+final candidatos = <Map>[];
+bool enLlamada = false;
+
+void senal(String para, Map datos) => canal?.sink.add(jsonEncode({'type': 'signal', 'to': para, 'data': datos}));
+
+void escucharLlamadas() {
+  eventos.stream.listen((e) {
+    if (e['type'] != 'signal') return;
+    final d = e['data'] as Map;
+    if (d['k'] == 'ice') candidatos.add(d);
+    if (d['k'] != 'offer') return;
+    if (enLlamada) return senal(e['from'], {'k': 'end'});
+    candidatos.clear();
+    abrir(e['from'], e['from'], d['video'] == true, d);
+  });
+}
+
+void llamar(String para, String nombre, bool video) {
+  if (enLlamada) return;
+  candidatos.clear();
+  abrir(para, nombre, video, null);
+}
+
+void abrir(String para, String nombre, bool video, Map? oferta) {
+  enLlamada = true;
+  nav.currentState?.push(MaterialPageRoute(builder: (_) => Llamada(para, nombre, video, oferta)));
+}
+
+class Llamada extends StatefulWidget {
+  final String para, nombre;
+  final bool video;
+  final Map? oferta;
+  const Llamada(this.para, this.nombre, this.video, this.oferta, {super.key});
+  @override
+  State<Llamada> createState() => _Llamada();
+}
+
+class _Llamada extends State<Llamada> {
+  final local = RTCVideoRenderer(), remoto = RTCVideoRenderer();
+  RTCPeerConnection? pc;
+  MediaStream? medios;
+  StreamSubscription? sub;
+  Timer? timbre, limite;
+  bool contestada = false, mudo = false, sinCamara = false, remotoListo = false, cerrada = false;
+  String estado = '';
+
+  @override
+  void initState() {
+    super.initState();
+    sub = eventos.stream.listen((e) async {
+      if (e['type'] != 'signal' || e['from'] != widget.para) return;
+      final d = e['data'] as Map;
+      if (d['k'] == 'end') colgar(false);
+      if (d['k'] == 'answer') {
+        limite?.cancel();
+        await pc?.setRemoteDescription(RTCSessionDescription(d['sdp'], 'answer'));
+        remotoListo = true;
+        await vaciar();
+      }
+      if (d['k'] == 'ice') await vaciar();
+    });
+    limite = Timer(const Duration(seconds: 45), colgar);
+    preparar();
+  }
+
+  Future<void> preparar() async {
+    await local.initialize();
+    await remoto.initialize();
+    if (widget.oferta == null) {
+      estado = 'Llamando...';
+      await conectarMedios();
+    } else {
+      estado = widget.video ? 'Videollamada entrante' : 'Llamada entrante';
+      sonar('abrir');
+      timbre = Timer.periodic(const Duration(seconds: 3), (_) => sonar('abrir'));
+    }
+    if (mounted) setState(() {});
+  }
+
+  Future<void> conectarMedios() async {
+    try {
+      final conf = await api('GET', 'turn');
+      medios = await navigator.mediaDevices.getUserMedia({'audio': true, 'video': widget.video ? {'facingMode': 'user'} : false});
+      if (cerrada) return soltar();
+      local.srcObject = medios;
+      final c = await createPeerConnection({'iceServers': conf['iceServers'], 'sdpSemantics': 'unified-plan'});
+      pc = c;
+      for (final t in medios!.getTracks()) {
+        await c.addTrack(t, medios!);
+      }
+      c.onIceCandidate = (i) => senal(widget.para, {'k': 'ice', 'c': i.candidate, 'm': i.sdpMid, 'l': i.sdpMLineIndex});
+      c.onTrack = (ev) {
+        if (mounted && ev.streams.isNotEmpty) setState(() => remoto.srcObject = ev.streams.first);
+      };
+      c.onConnectionState = (s) {
+        if (!mounted) return;
+        if (s == RTCPeerConnectionState.RTCPeerConnectionStateConnected) setState(() => estado = 'Conectado');
+        if (s == RTCPeerConnectionState.RTCPeerConnectionStateFailed) setState(() => estado = 'No se pudo conectar');
+      };
+      await Helper.setSpeakerphoneOn(widget.video);
+      if (widget.oferta == null) {
+        final o = await c.createOffer();
+        await c.setLocalDescription(o);
+        senal(widget.para, {'k': 'offer', 'sdp': o.sdp, 'video': widget.video});
+      } else {
+        await c.setRemoteDescription(RTCSessionDescription(widget.oferta!['sdp'], 'offer'));
+        remotoListo = true;
+        final r = await c.createAnswer();
+        await c.setLocalDescription(r);
+        senal(widget.para, {'k': 'answer', 'sdp': r.sdp});
+        await vaciar();
+      }
+    } catch (e) {
+      if (mounted) aviso(context, 'Error en la llamada: $e');
+      colgar();
+    }
+  }
+
+  Future<void> vaciar() async {
+    if (!remotoListo) return;
+    while (candidatos.isNotEmpty) {
+      final d = candidatos.removeAt(0);
+      await pc?.addCandidate(RTCIceCandidate(d['c'], d['m'], d['l']));
+    }
+  }
+
+  void contestar() {
+    timbre?.cancel();
+    limite?.cancel();
+    setState(() {
+      contestada = true;
+      estado = 'Conectando...';
+    });
+    conectarMedios();
+  }
+
+  void colgar([bool avisar = true]) {
+    if (cerrada) return;
+    cerrada = true;
+    if (avisar) senal(widget.para, {'k': 'end'});
+    if (mounted) Navigator.of(context).removeRoute(ModalRoute.of(context)!);
+  }
+
+  void soltar() {
+    medios?.getTracks().forEach((t) => t.stop());
+    medios?.dispose();
+    pc?.close();
+  }
+
+  @override
+  void dispose() {
+    cerrada = true;
+    enLlamada = false;
+    sub?.cancel();
+    timbre?.cancel();
+    limite?.cancel();
+    soltar();
+    local.dispose();
+    remoto.dispose();
+    super.dispose();
+  }
+
+  Widget boton(IconData i, Color color, VoidCallback f) =>
+      FloatingActionButton(heroTag: null, backgroundColor: color, foregroundColor: Colors.white, onPressed: f, child: Icon(i));
+
+  @override
+  Widget build(BuildContext context) {
+    final entrante = widget.oferta != null && !contestada;
+    return PopScope(
+      canPop: false,
+      child: Scaffold(
+        backgroundColor: const Color(0xFF0D2B4E),
+        body: SafeArea(
+          child: Stack(children: [
+            if (widget.video) Positioned.fill(child: RTCVideoView(remoto)),
+            if (widget.video && medios != null) Positioned(right: 12, top: 12, width: 100, height: 140, child: RTCVideoView(local, mirror: true)),
+            Positioned(left: 16, top: 16, child: Text('${widget.nombre}\n$estado', style: const TextStyle(color: Colors.white, fontSize: 18))),
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 24,
+              child: Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
+                if (entrante) boton(Icons.call, Colors.green, contestar),
+                if (!entrante)
+                  boton(mudo ? Icons.mic_off : Icons.mic, Colors.blueGrey, () {
+                    setState(() => mudo = !mudo);
+                    medios?.getAudioTracks().forEach((t) => t.enabled = !mudo);
+                  }),
+                if (!entrante && widget.video)
+                  boton(sinCamara ? Icons.videocam_off : Icons.videocam, Colors.blueGrey, () {
+                    setState(() => sinCamara = !sinCamara);
+                    medios?.getVideoTracks().forEach((t) => t.enabled = !sinCamara);
+                  }),
+                if (!entrante && widget.video)
+                  boton(Icons.cameraswitch, Colors.blueGrey, () {
+                    final v = medios?.getVideoTracks() ?? [];
+                    if (v.isNotEmpty) Helper.switchCamera(v.first);
+                  }),
+                boton(Icons.call_end, Colors.red, colgar),
+              ]),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+}
