@@ -13,6 +13,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:mime/mime.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:video_player/video_player.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
@@ -158,7 +159,7 @@ Future<void> main() async {
   escucharLlamadas();
   runApp(MaterialApp(
     navigatorKey: nav,
-    title: 'Messenger Casa',
+    title: 'Messenger',
     debugShowCheckedModeBanner: false,
     theme: ThemeData(colorSchemeSeed: azul, scaffoldBackgroundColor: Colors.white),
     home: token.isEmpty ? const Entrar() : const Contactos(),
@@ -460,80 +461,126 @@ class _Contactos extends State<Contactos> {
     cargar();
   }
 
-  Widget cabecera() => Container(
-        margin: const EdgeInsets.fromLTRB(8, 8, 8, 6),
-        padding: const EdgeInsets.fromLTRB(10, 10, 8, 8),
-        decoration: BoxDecoration(
-          gradient: const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFFDDEEF3), Color(0xFFF7FAFB)]),
-          border: Border.all(color: const Color(0xFF9FBBCC)),
-          borderRadius: BorderRadius.circular(4),
-        ),
-        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          GestureDetector(onTap: menuFoto, child: Avatar(yo, miAvatar, 72, miEstado)),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              PopupMenuButton<String>(
-                padding: EdgeInsets.zero,
-                onSelected: (v) async {
-                  try {
-                    await api('PUT', 'me', {'status': v});
-                    cargar();
-                  } catch (e) {
-                    if (mounted) aviso(context, e);
-                  }
-                },
-                itemBuilder: (_) => [for (final s in estados.entries) PopupMenuItem(value: s.key, child: Text(s.value))],
-                child: Row(children: [
-                  Flexible(
-                    child: Text.rich(
-                      TextSpan(children: [
-                        TextSpan(text: miNombre, style: const TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF1B2B3C))),
-                        TextSpan(text: '  (${estados[miEstado] ?? ''})', style: const TextStyle(color: Color(0xFF3A4A5A))),
-                      ]),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 17),
-                    ),
-                  ),
-                  const Icon(Icons.arrow_drop_down, color: Color(0xFF5A6C7D)),
-                ]),
-              ),
-              InkWell(
-                onTap: editarMensaje,
-                child: Row(children: [
-                  Flexible(
-                    child: Text(miMensaje.isEmpty ? '<Escribe un mensaje personal>' : miMensaje,
-                        maxLines: 2,
+  void pronto() => aviso(context, 'Esta función será agregada en versiones posteriores.');
+
+  static const _sombra = [Shadow(color: Color(0x99000000), blurRadius: 2, offset: Offset(0, 1))];
+
+  Future<void> abrirBlog() async {
+    try {
+      final ok = await launchUrl(Uri.parse('https://jctecnologia.xyz'), mode: LaunchMode.externalApplication);
+      if (!ok && mounted) aviso(context, 'No se pudo abrir el navegador.');
+    } catch (_) {
+      if (mounted) aviso(context, 'No se pudo abrir el navegador.');
+    }
+  }
+
+  // Banda de título original: relleno bajo la barra de estado + título del fondo
+  Widget barraTitulo() => Column(children: [
+        SizedBox(height: MediaQuery.of(context).padding.top, width: double.infinity, child: Image.asset('assets/imagenes/cab_estado.jpg', fit: BoxFit.fill)),
+        Stack(children: [
+          Image.asset('assets/imagenes/cab_titulo.jpg', width: double.infinity, fit: BoxFit.fitWidth),
+          Positioned(
+            right: 0,
+            top: 0,
+            child: PopupMenuButton<String>(
+              icon: const Icon(Icons.more_vert, color: Colors.white),
+              onSelected: (v) {
+                if (v == 'foto') menuFoto();
+                if (v == 'salir') salir();
+              },
+              itemBuilder: (_) => const [
+                PopupMenuItem(value: 'foto', child: Text('Cambiar mi foto')),
+                PopupMenuItem(value: 'salir', child: Text('Cerrar sesión')),
+              ],
+            ),
+          ),
+        ]),
+      ]);
+
+  // Banda azul oscura: foto, nombre, estado y mensaje personal
+  Widget cabecera() => Stack(children: [
+        Positioned.fill(child: Image.asset('assets/imagenes/cab_perfil.jpg', fit: BoxFit.fill)),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
+            GestureDetector(onTap: menuFoto, child: Avatar(yo, miAvatar, 72, miEstado)),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                PopupMenuButton<String>(
+                  padding: EdgeInsets.zero,
+                  onSelected: (v) async {
+                    try {
+                      await api('PUT', 'me', {'status': v});
+                      cargar();
+                    } catch (e) {
+                      if (mounted) aviso(context, e);
+                    }
+                  },
+                  itemBuilder: (_) => [for (final s in estados.entries) PopupMenuItem(value: s.key, child: Text(s.value))],
+                  child: Row(children: [
+                    Flexible(
+                      child: Text.rich(
+                        TextSpan(children: [
+                          TextSpan(text: miNombre, style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.white)),
+                          TextSpan(text: '  (${estados[miEstado] ?? ''})', style: const TextStyle(color: Color(0xDDFFFFFF))),
+                        ]),
+                        maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(color: const Color(0xFF6B7A88), fontSize: 15, fontStyle: miMensaje.isEmpty ? FontStyle.italic : FontStyle.normal)),
-                  ),
-                  const Icon(Icons.arrow_drop_down, color: Color(0xFF5A6C7D)),
-                ]),
-              ),
-              const SizedBox(height: 6),
-              InkWell(
-                onTap: abrirSinLeer,
+                        style: const TextStyle(fontSize: 17, shadows: _sombra),
+                      ),
+                    ),
+                    const Icon(Icons.arrow_drop_down, color: Colors.white),
+                  ]),
+                ),
+                InkWell(
+                  onTap: editarMensaje,
+                  child: Row(children: [
+                    Flexible(
+                      child: Text(miMensaje.isEmpty ? '<Escribe un mensaje personal>' : miMensaje,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(color: const Color(0xCCFFFFFF), fontSize: 15, shadows: _sombra, fontStyle: miMensaje.isEmpty ? FontStyle.italic : FontStyle.normal)),
+                    ),
+                    const Icon(Icons.arrow_drop_down, color: Colors.white70),
+                  ]),
+                ),
+              ]),
+            ),
+          ]),
+        ),
+      ]);
+
+  // Franja de herramientas bajo la foto: carta de mensajes sin leer
+  Widget barraHerramientas() => Stack(children: [
+        Positioned.fill(child: Image.asset('assets/imagenes/cab_barra.jpg', fit: BoxFit.fill)),
+        SizedBox(
+          height: 40,
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: InkWell(
+              onTap: abrirSinLeer,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
                 child: Row(mainAxisSize: MainAxisSize.min, children: [
                   const SobreWlm(),
                   const SizedBox(width: 6),
                   Text('($sinLeer)',
                       style: TextStyle(
                           fontSize: 15,
+                          shadows: _sombra,
                           fontWeight: sinLeer > 0 ? FontWeight.bold : FontWeight.normal,
-                          color: sinLeer > 0 ? azul : const Color(0xFF3A4A5A))),
+                          color: Colors.white)),
                 ]),
               ),
-            ]),
+            ),
           ),
-        ]),
-      );
+        ),
+      ]);
 
   Widget buscador() => Padding(
-        padding: const EdgeInsets.fromLTRB(8, 2, 8, 6),
+        padding: const EdgeInsets.fromLTRB(8, 10, 8, 8),
         child: Row(children: [
-          const MunecoPar(tam: 26),
-          const SizedBox(width: 8),
           Expanded(
             child: TextField(
               onChanged: (v) => setState(() => filtro = v),
@@ -543,10 +590,16 @@ class _Contactos extends State<Contactos> {
                 fillColor: Colors.white,
                 hintText: 'Buscar un contacto',
                 hintStyle: const TextStyle(color: Color(0xFF9AA7B3)),
+                suffixIcon: const Icon(Icons.search, color: Color(0xFF5A7D99)),
                 contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
                 border: OutlineInputBorder(borderRadius: BorderRadius.circular(2), borderSide: const BorderSide(color: Color(0xFFB7C6D3))),
               ),
             ),
+          ),
+          const SizedBox(width: 8),
+          InkWell(
+            onTap: pronto,
+            child: Image.asset('assets/imagenes/invitar2.png', width: 38, height: 38),
           ),
         ]),
       );
@@ -564,7 +617,7 @@ class _Contactos extends State<Contactos> {
         }),
         child: Container(
           width: double.infinity,
-          color: const Color(0xFFD7E6F2),
+          color: const Color(0xFFE6F0F8),
           padding: const EdgeInsets.fromLTRB(6, 5, 10, 5),
           child: Row(children: [
             Icon(abierto ? Icons.expand_more : Icons.chevron_right, size: 20, color: const Color(0xFF6B8199)),
@@ -616,44 +669,39 @@ class _Contactos extends State<Contactos> {
     final visibles = lista.where((c) => '${c['display_name']}'.toLowerCase().contains(filtro.toLowerCase())).toList();
     final conectados = visibles.where((c) => c['status'] != 'offline').toList();
     final desconectados = visibles.where((c) => c['status'] == 'offline').toList();
+    final tecladoAbierto = MediaQuery.of(context).viewInsets.bottom > 0;
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle.light,
+      value: SystemUiOverlayStyle.dark,
       child: Scaffold(
-        backgroundColor: const Color(0xFFDCE9F4),
+        backgroundColor: const Color(0xFFE0EDF5),
         body: Column(children: [
-          BarraWlm('Messenger Casa', acciones: [
-            PopupMenuButton<String>(
-              icon: const Icon(Icons.more_vert, color: Colors.white),
-              onSelected: (v) {
-                if (v == 'foto') menuFoto();
-                if (v == 'salir') salir();
-              },
-              itemBuilder: (_) => const [
-                PopupMenuItem(value: 'foto', child: Text('Cambiar mi foto')),
-                PopupMenuItem(value: 'salir', child: Text('Cerrar sesión')),
-              ],
-            ),
-          ]),
+          barraTitulo(),
+          cabecera(),
+          barraHerramientas(),
           Expanded(
-            child: SafeArea(
-              top: false,
-              child: Column(children: [
-                cabecera(),
-                buscador(),
-                Expanded(
-                  child: Container(
-                    margin: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-                    decoration: BoxDecoration(color: Colors.white, border: Border.all(color: const Color(0xFFA9BFD1))),
-                    child: RefreshIndicator(
-                      onRefresh: cargar,
-                      child: ListView(physics: const AlwaysScrollableScrollPhysics(), children: [
-                        grupo('on', 'Conectados', conectados),
-                        grupo('off', 'Desconectados', desconectados),
-                      ]),
+            child: Container(
+              decoration: const BoxDecoration(
+                  gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFFE4F1F9), Color(0xFFE0EDF5)])),
+              child: SafeArea(
+                top: false,
+                child: Column(children: [
+                  buscador(),
+                  Expanded(
+                    child: Container(
+                      margin: const EdgeInsets.fromLTRB(8, 0, 8, 6),
+                      decoration: BoxDecoration(color: Colors.white, border: Border.all(color: const Color(0xFFA9BFD1))),
+                      child: RefreshIndicator(
+                        onRefresh: cargar,
+                        child: ListView(physics: const AlwaysScrollableScrollPhysics(), children: [
+                          grupo('on', 'Conectados', conectados),
+                          grupo('off', 'Desconectados', desconectados),
+                        ]),
+                      ),
                     ),
                   ),
-                ),
-              ]),
+                  if (!tecladoAbierto) InkWell(onTap: abrirBlog, child: Image.asset('assets/imagenes/pie_publicidad.jpg', width: double.infinity, fit: BoxFit.fitWidth)),
+                ]),
+              ),
             ),
           ),
         ]),
