@@ -972,17 +972,19 @@ class _Chat extends State<Chat> {
   void llamarA(bool video) =>
       contacto['status'] == 'offline' ? aviso(context, 'No está conectado.') : llamar(otro, '${contacto['display_name']}', video);
 
+  double get _alto => MediaQuery.of(context).size.height;
+
   Widget cabecera() {
     final estado = estados[contacto['status']] ?? 'Desconectado';
     final conectado = contacto['status'] != 'offline';
     return SizedBox(
-      height: 56,
+      height: _alto * 0.110 - MediaQuery.of(context).padding.top,
       child: Row(children: [
         IconButton(
             padding: EdgeInsets.zero,
             icon: const Icon(Icons.arrow_left, size: 40, color: Color(0xFF1B4A8A)),
             onPressed: () => Navigator.pop(context)),
-        Image.asset(conectado ? 'assets/imagenes/usuario_disponible.png' : 'assets/imagenes/usuario_no_disponible.png', width: 34, height: 34),
+        Image.asset(conectado ? 'assets/imagenes/usuario_disponible.png' : 'assets/imagenes/usuario_no_disponible.png', width: 32, height: 32),
         const SizedBox(width: 8),
         Expanded(
           child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -1004,21 +1006,21 @@ class _Chat extends State<Chat> {
           child: Opacity(
             opacity: accion == null ? .4 : 1,
             child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-              Image.asset(imagen, width: 36, height: 36),
-              const SizedBox(height: 2),
-              FittedBox(fit: BoxFit.scaleDown, child: Text(texto, maxLines: 1, style: const TextStyle(fontSize: 12, color: _azulTexto))),
+              Image.asset(imagen, width: 30, height: 30),
+              const SizedBox(height: 1),
+              FittedBox(fit: BoxFit.scaleDown, child: Text(texto, maxLines: 1, style: const TextStyle(fontSize: 11, color: _azulTexto))),
             ]),
           ),
         ),
       );
 
   Widget barraBotones() => SizedBox(
-        height: 66,
+        height: _alto * (0.1745 - 0.110),
         child: Row(children: [
           botonSuperior('assets/imagenes/invitar.png', 'Invitar', pronto),
-          botonSuperior('assets/imagenes/llamar.png', 'Llamar', () => llamarA(false)),
-          botonSuperior('assets/imagenes/camara_web.png', 'Videollamada', () => llamarA(true)),
           botonSuperior('assets/imagenes/enviar_archivos.png', 'Enviar archivos', subiendo ? null : menuAdjuntar),
+          botonSuperior('assets/imagenes/camara_web.png', 'Videollamada', () => llamarA(true)),
+          botonSuperior('assets/imagenes/llamar.png', 'Llamar', () => llamarA(false)),
         ]),
       );
 
@@ -1115,9 +1117,9 @@ class _Chat extends State<Chat> {
         value: SystemUiOverlayStyle.light,
         child: Scaffold(
           backgroundColor: const Color(0xFFD5E5F7),
-          body: Container(
-            decoration: const BoxDecoration(image: DecorationImage(image: AssetImage('assets/imagenes/fondo_pantalla.jpg'), fit: BoxFit.fill)),
-            child: Column(children: [
+          body: Stack(children: [
+            Positioned(top: 0, left: 0, right: 0, height: _alto, child: Image.asset('assets/imagenes/fondo_pantalla.jpg', fit: BoxFit.fill)),
+            Column(children: [
             SizedBox(height: MediaQuery.of(context).padding.top),
             cabecera(),
             barraBotones(),
@@ -1199,7 +1201,7 @@ class _Chat extends State<Chat> {
               ),
             ),
           ]),
-          ),
+          ]),
         ),
       ),
     );
