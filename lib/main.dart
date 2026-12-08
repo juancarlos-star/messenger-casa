@@ -974,34 +974,22 @@ class _Chat extends State<Chat> {
 
   Widget cabecera() {
     final estado = estados[contacto['status']] ?? 'Desconectado';
-    return Container(
+    final conectado = contacto['status'] != 'offline';
+    return SizedBox(
       height: 56,
-      decoration: const BoxDecoration(
-          gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              stops: [0, .49, .5, 1],
-              colors: [Color(0xFF7FB6EA), Color(0xFF4A8FD3), Color(0xFF2F74BC), Color(0xFF3F8BD0)]),
-          border: Border(bottom: BorderSide(color: Color(0xFF1D5490), width: 2))),
       child: Row(children: [
         IconButton(
             padding: EdgeInsets.zero,
-            icon: const Icon(Icons.arrow_left, size: 40, color: Colors.white),
+            icon: const Icon(Icons.arrow_left, size: 40, color: Color(0xFF1B4A8A)),
             onPressed: () => Navigator.pop(context)),
-        Container(
-            width: 14,
-            height: 14,
-            decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: colorEstado(contacto['status']),
-                border: Border.all(color: Colors.white, width: 2))),
+        Image.asset(conectado ? 'assets/imagenes/usuario_disponible.png' : 'assets/imagenes/usuario_no_disponible.png', width: 34, height: 34),
         const SizedBox(width: 8),
         Expanded(
           child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text('${contacto['display_name']} ($estado)',
-                maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: Colors.white)),
+                maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Colors.black)),
             if ((contacto['status_text'] ?? '') != '')
-              Text(contacto['status_text'], maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14, color: Colors.white70)),
+              Text(contacto['status_text'], maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13, color: Colors.black54)),
           ]),
         ),
       ]),
@@ -1010,41 +998,27 @@ class _Chat extends State<Chat> {
 
   void pronto() => aviso(context, 'Esta función estará activa en una próxima versión.');
 
-  Widget botonSuperior(IconData icono, Color color, String texto, VoidCallback? accion) => SizedBox(
-        width: 104,
+  Widget botonSuperior(String imagen, String texto, VoidCallback? accion) => Expanded(
         child: InkWell(
           onTap: accion,
-          child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-            Container(
-              width: 36,
-              height: 36,
-              decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [Color.lerp(accion == null ? Colors.grey : color, Colors.white, .55)!, accion == null ? Colors.grey : color]),
-                  boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 3, offset: Offset(0, 2))]),
-              child: Icon(icono, size: 22, color: Colors.white),
-            ),
-            const SizedBox(height: 2),
-            Text(texto, style: const TextStyle(fontSize: 13, color: _azulTexto)),
-          ]),
+          child: Opacity(
+            opacity: accion == null ? .4 : 1,
+            child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+              Image.asset(imagen, width: 36, height: 36),
+              const SizedBox(height: 2),
+              FittedBox(fit: BoxFit.scaleDown, child: Text(texto, maxLines: 1, style: const TextStyle(fontSize: 12, color: _azulTexto))),
+            ]),
+          ),
         ),
       );
 
-  Widget barraBotones() => Container(
+  Widget barraBotones() => SizedBox(
         height: 66,
-        decoration: const BoxDecoration(
-            gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFFFFFFFF), Color(0xFFD5E6F7)]),
-            border: Border(bottom: BorderSide(color: Color(0xFF9DB7D5)))),
-        child: ListView(scrollDirection: Axis.horizontal, children: [
-          botonSuperior(Icons.person_add, const Color(0xFF3A9B3A), 'Invitar', pronto),
-          botonSuperior(Icons.call, const Color(0xFF3A9B3A), 'Llamar', () => llamarA(false)),
-          botonSuperior(Icons.videocam, const Color(0xFF2D6CB3), 'Videollamada', () => llamarA(true)),
-          botonSuperior(Icons.folder_open, const Color(0xFFE0A21B), 'Enviar archivos', subiendo ? null : menuAdjuntar),
-          botonSuperior(Icons.extension, const Color(0xFF7A5BB5), 'Actividades', pronto),
-          botonSuperior(Icons.sports_esports, const Color(0xFFB33A3A), 'Juegos', pronto),
+        child: Row(children: [
+          botonSuperior('assets/imagenes/invitar.png', 'Invitar', pronto),
+          botonSuperior('assets/imagenes/llamar.png', 'Llamar', () => llamarA(false)),
+          botonSuperior('assets/imagenes/camara_web.png', 'Videollamada', () => llamarA(true)),
+          botonSuperior('assets/imagenes/enviar_archivos.png', 'Enviar archivos', subiendo ? null : menuAdjuntar),
         ]),
       );
 
@@ -1141,14 +1115,14 @@ class _Chat extends State<Chat> {
         value: SystemUiOverlayStyle.light,
         child: Scaffold(
           backgroundColor: const Color(0xFFD5E5F7),
-          body: Column(children: [
-            Container(height: MediaQuery.of(context).padding.top, color: const Color(0xFF2A6AB0)),
+          body: Container(
+            decoration: const BoxDecoration(image: DecorationImage(image: AssetImage('assets/imagenes/fondo_pantalla.jpg'), fit: BoxFit.fill)),
+            child: Column(children: [
+            SizedBox(height: MediaQuery.of(context).padding.top),
             cabecera(),
             barraBotones(),
             Expanded(
               child: Container(
-                decoration: const BoxDecoration(
-                    gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFFD5E5F7), Color(0xFFEEF4FC)])),
                 child: SafeArea(
                   top: false,
                   child: Padding(
@@ -1225,6 +1199,7 @@ class _Chat extends State<Chat> {
               ),
             ),
           ]),
+          ),
         ),
       ),
     );
