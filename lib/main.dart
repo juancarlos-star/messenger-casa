@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'package:audioplayers/audioplayers.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
@@ -116,13 +117,27 @@ PreferredSizeWidget barra(String titulo, [List<Widget>? acciones]) => AppBar(
       title: Text(titulo, style: const TextStyle(fontSize: 18)),
     );
 
+AppLifecycleListener? ciclo;
+void sonar(String n) {
+  final p = AudioPlayer();
+  p.onPlayerComplete.listen((_) => p.dispose());
+  p.play(AssetSource('sonidos/$n.mp3')).catchError((_) {});
+}
+
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final p = await SharedPreferences.getInstance();
   token = p.getString('token') ?? '';
   yo = p.getString('yo') ?? '';
   miNombre = p.getString('nombre') ?? '';
+  if (!(p.getBool('auto') ?? true)) token = '';
   conectar();
+  eventos.stream.listen((e) {
+    if (e['type'] == 'message') sonar('mensaje');
+    if (e['type'] == 'buzz') sonar('zumbido');
+  });
+  ciclo = AppLifecycleListener(onShow: () => sonar('abrir'));
+  sonar('abrir');
   runApp(MaterialApp(
     title: 'Messenger Casa',
     debugShowCheckedModeBanner: false,
@@ -187,20 +202,43 @@ class Entrar extends StatefulWidget {
 }
 
 class _Entrar extends State<Entrar> {
-  final usuario = TextEditingController(), clave = TextEditingController();
-  bool ocupado = false;
+  final usuario = TextEditingController(), clave = TextEditingController(), nombre = TextEditingController(), codigo = TextEditingController();
+  bool ocupado = false, nuevo = false, recordarme = false, recordarClave = false, auto = true;
+  String estado = 'available';
+
+  @override
+  void initState() {
+    super.initState();
+    SharedPreferences.getInstance().then((p) {
+      if (!mounted) return;
+      setState(() {
+        usuario.text = p.getString('u') ?? '';
+        clave.text = p.getString('c') ?? '';
+        recordarme = usuario.text.isNotEmpty;
+        recordarClave = clave.text.isNotEmpty;
+      });
+    });
+  }
 
   Future<void> entrar() async {
     setState(() => ocupado = true);
     try {
-      final r = await api('POST', 'login', {'username': usuario.text.trim(), 'password': clave.text});
+      final u = usuario.text.trim();
+      if (nuevo) {
+        await api('POST', 'register', {'username': u, 'password': clave.text, 'display_name': nombre.text, 'invite': codigo.text});
+      }
+      final r = await api('POST', 'login', {'username': u, 'password': clave.text});
       token = r['token'];
       yo = r['user']['username'];
       miNombre = r['user']['display_name'];
+      await api('PUT', 'me', {'status': estado});
       final p = await SharedPreferences.getInstance();
       await p.setString('token', token);
       await p.setString('yo', yo);
       await p.setString('nombre', miNombre);
+      await p.setString('u', recordarme ? u : '');
+      await p.setString('c', recordarClave ? clave.text : '');
+      await p.setBool('auto', auto);
       conectar();
       if (mounted) Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => const Contactos()));
     } catch (e) {
@@ -211,21 +249,52 @@ class _Entrar extends State<Entrar> {
     }
   }
 
+  Widget campo(String t, TextEditingController c, [bool oculto = false]) => Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(t),
+          TextField(controller: c, obscureText: oculto, autocorrect: false, decoration: const InputDecoration(isDense: true, filled: true, fillColor: Colors.white, border: OutlineInputBorder())),
+        ]),
+      );
+
+  Widget casilla(String t, bool v, void Function(bool) f) => CheckboxListTile(
+      dense: true, contentPadding: EdgeInsets.zero, controlAffinity: ListTileControlAffinity.leading, title: Text(t), value: v, onChanged: (x) => setState(() => f(x!)));
+
+  Widget enlace(String t, VoidCallback f) => TextButton(onPressed: f, child: Text(t));
+
   @override
   Widget build(BuildContext context) => Scaffold(
         body: Container(
           decoration: fondoAero,
           child: SafeArea(
-            child: ListView(padding: const EdgeInsets.all(32), children: [
-              const SizedBox(height: 30),
-              const Center(child: Avatar('', 0, 110, 'available')),
-              const SizedBox(height: 10),
-              const Center(child: Text('Messenger Casa', style: TextStyle(fontSize: 26, color: azulOscuro))),
-              const SizedBox(height: 20),
-              TextField(controller: usuario, autocorrect: false, decoration: const InputDecoration(labelText: 'Usuario')),
-              TextField(controller: clave, obscureText: true, decoration: const InputDecoration(labelText: 'Contraseña')),
+            child: ListView(padding: const EdgeInsets.symmetric(horizontal: 36, vertical: 24), children: [
+              const Center(child: Avatar('', 0, 120, 'available')),
+              if (nuevo) campo('Tu nombre:', nombre),
+              campo('Usuario:', usuario),
+              campo('Contraseña:', clave, true),
+              if (nuevo) campo('Código de invitación:', codigo),
+              Row(children: [
+                const Text('Estado:  '),
+                DropdownButton<String>(
+                    value: estado,
+                    items: [for (final s in estados.entries) DropdownMenuItem(value: s.key, child: Text(s.value))],
+                    onChanged: (v) => setState(() => estado = v!)),
+              ]),
+              casilla('Recordarme', recordarme, (v) => recordarme = v),
+              casilla('Recordar mi contraseña', recordarClave, (v) => recordarClave = v),
+              casilla('Iniciar sesión automáticamente', auto, (v) => auto = v),
+              Center(child: OutlinedButton(onPressed: ocupado ? null : entrar, child: Text(ocupado ? 'Conectando...' : nuevo ? 'Crear cuenta' : 'Iniciar sesión'))),
               const SizedBox(height: 24),
-              FilledButton(onPressed: ocupado ? null : entrar, child: Text(ocupado ? 'Conectando...' : 'Iniciar sesión')),
+              enlace('¿Olvidaste tu contraseña?', () => aviso(context, 'Pide al administrador que te la cambie.')),
+              enlace('Estado del servicio', () async {
+                try {
+                  final r = await http.get(Uri.parse('https://$host/health')).timeout(const Duration(seconds: 10));
+                  if (context.mounted) aviso(context, r.statusCode == 200 ? 'Servicio funcionando' : 'Servicio con problemas');
+                } catch (_) {
+                  if (context.mounted) aviso(context, 'No hay conexión con el servidor');
+                }
+              }),
+              enlace(nuevo ? 'Ya tengo cuenta' : 'Obtener una cuenta nueva', () => setState(() => nuevo = !nuevo)),
             ]),
           ),
         ),
@@ -286,7 +355,7 @@ class _Contactos extends State<Contactos> {
     token = '';
     reintento?.cancel();
     canal?.sink.close();
-    (await SharedPreferences.getInstance()).clear();
+    (await SharedPreferences.getInstance()).remove('token');
     if (mounted) {
       Navigator.pushAndRemoveUntil(context, MaterialPageRoute(builder: (_) => const Entrar()), (_) => false);
     }
@@ -394,6 +463,10 @@ class _Contactos extends State<Contactos> {
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(color: Colors.black45, fontSize: 14, fontStyle: miMensaje.isEmpty ? FontStyle.italic : FontStyle.normal)),
               ),
+              Row(children: [
+                const Icon(Icons.mail_outline, color: azul, size: 20),
+                Text(' (${lista.fold<int>(0, (t, c) => t + (c['unread'] as int))})'),
+              ]),
             ]),
           ),
           PopupMenuButton<String>(
@@ -443,7 +516,10 @@ class _Contactos extends State<Contactos> {
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
         child: Row(children: [
-          Avatar(c['username'], c['avatar'] ?? 0, 48, c['status']),
+          Stack(children: [
+            Avatar(c['username'], c['avatar'] ?? 0, 48, c['status']),
+            if (c['status'] == 'busy') const Positioned(right: 0, bottom: 0, child: CircleAvatar(radius: 9, backgroundColor: Colors.white, child: Icon(Icons.access_time, size: 16))),
+          ]),
           const SizedBox(width: 12),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -518,12 +594,35 @@ class _Chat extends State<Chat> {
   DateTime ultimoAviso = DateTime(2000);
   StreamSubscription? sub;
   String get otro => contacto['username'];
+  double salto = 0;
+  DateTime ultimoZumbido = DateTime(2000);
+
+  Future<void> temblar() async {
+    for (var i = 0; i < 12 && mounted; i++) {
+      setState(() => salto = i.isEven ? 10 : -10);
+      await Future.delayed(const Duration(milliseconds: 50));
+    }
+    if (mounted) setState(() => salto = 0);
+  }
+
+  void zumbar() {
+    if (contacto['status'] == 'offline') return aviso(context, 'No está conectado.');
+    if (DateTime.now().difference(ultimoZumbido).inSeconds < 5) return;
+    ultimoZumbido = DateTime.now();
+    canal?.sink.add(jsonEncode({'type': 'buzz', 'to': otro}));
+    sonar('zumbido');
+    temblar();
+    aviso(context, 'Has enviado un zumbido.');
+  }
 
   @override
   void initState() {
     super.initState();
     sub = eventos.stream.listen((e) {
-      if (e['type'] == 'typing' && e['from'] == otro) {
+      if (e['type'] == 'buzz' && e['from'] == otro) {
+        temblar();
+        aviso(context, '${contacto['display_name']} te ha enviado un zumbido.');
+      } else if (e['type'] == 'typing' && e['from'] == otro) {
         setState(() => escribiendo = true);
         apagar?.cancel();
         apagar = Timer(const Duration(seconds: 3), () {
@@ -783,6 +882,7 @@ class _Chat extends State<Chat> {
                     visualDensity: VisualDensity.compact,
                     icon: const Icon(Icons.emoji_emotions, color: Colors.amber),
                     onPressed: () => setState(() => emojis = !emojis)),
+                IconButton(visualDensity: VisualDensity.compact, icon: const Text('🫨', style: TextStyle(fontSize: 22)), onPressed: zumbar),
                 IconButton(
                     visualDensity: VisualDensity.compact,
                     icon: const Icon(Icons.attach_file, color: azul),
@@ -820,7 +920,7 @@ class _Chat extends State<Chat> {
   @override
   Widget build(BuildContext context) {
     final off = contacto['status'] == 'offline';
-    return Scaffold(
+    return Transform.translate(offset: Offset(salto, 0), child: Scaffold(
       body: Container(
         decoration: fondoAero,
         child: SafeArea(
@@ -865,7 +965,7 @@ class _Chat extends State<Chat> {
           ]),
         ),
       ),
-    );
+    ));
   }
 }
 
