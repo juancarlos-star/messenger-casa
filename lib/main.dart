@@ -997,7 +997,10 @@ class _Chat extends State<Chat> {
     );
   }
 
-  Widget botonSuperior(IconData icono, Color color, String texto, VoidCallback? accion) => Expanded(
+  void pronto() => aviso(context, 'Esta función estará activa en una próxima versión.');
+
+  Widget botonSuperior(IconData icono, Color color, String texto, VoidCallback? accion) => SizedBox(
+        width: 104,
         child: InkWell(
           onTap: accion,
           child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
@@ -1011,14 +1014,19 @@ class _Chat extends State<Chat> {
   Widget barraBotones() => Container(
         height: 56,
         decoration: const BoxDecoration(color: Color(0xFFF2F6FB), border: Border(bottom: BorderSide(color: Color(0xFFB5CBE4)))),
-        child: Row(children: [
+        child: ListView(scrollDirection: Axis.horizontal, children: [
+          botonSuperior(Icons.person_add, const Color(0xFF3A9B3A), 'Invitar', pronto),
           botonSuperior(Icons.call, const Color(0xFF3A9B3A), 'Llamar', () => llamarA(false)),
           botonSuperior(Icons.videocam, const Color(0xFF2D6CB3), 'Videollamada', () => llamarA(true)),
           botonSuperior(Icons.folder_open, const Color(0xFFE0A21B), 'Enviar archivos', subiendo ? null : menuAdjuntar),
+          botonSuperior(Icons.extension, const Color(0xFF7A5BB5), 'Actividades', pronto),
+          botonSuperior(Icons.sports_esports, const Color(0xFFB33A3A), 'Juegos', pronto),
         ]),
       );
 
-  Widget filaHerramientas() => Row(children: [
+  Widget filaHerramientas() => SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(children: [
         InkWell(
           onTap: () => setState(() => emojis = !emojis),
           child: const Padding(
@@ -1033,7 +1041,10 @@ class _Chat extends State<Chat> {
             child: Row(children: [Text('🫨', style: TextStyle(fontSize: 22)), SizedBox(width: 4), Text('Zumbido', style: TextStyle(fontSize: 15))]),
           ),
         ),
-      ]);
+        IconButton(tooltip: 'Guiños', icon: const Icon(Icons.auto_awesome, size: 22), onPressed: pronto),
+        IconButton(tooltip: 'Fuente', icon: const Icon(Icons.text_format, size: 24), onPressed: pronto),
+        IconButton(tooltip: 'Clip de voz', icon: const Icon(Icons.mic, size: 22), onPressed: pronto),
+      ]));
 
   Widget botonEnviar() {
     final activo = !subiendo;
