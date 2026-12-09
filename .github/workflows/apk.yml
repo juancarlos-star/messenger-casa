@@ -41,6 +41,67 @@ jobs:
           grep -q 'checkReleaseBuilds' "$F" || { echo "No se pudo desactivar el lint en $F"; exit 1; }
           echo "Lint desactivado en $F:"
           grep -n -A5 '^android {' "$F"
+      - name: Notificaciones (Firebase)
+        run: |
+          python3 - <<'PY'
+          import json, os, shutil
+          paquete = 'xyz.jctecnologia.msn_casa'
+          res = 'android/app/src/main/res'
+          os.makedirs(res + '/raw', exist_ok=True)
+          for n in ('mensaje', 'zumbido'):
+              shutil.copy(f'assets/sonidos/{n}.mp3', f'{res}/raw/{n}.mp3')
+          open(res + '/raw/keep.xml', 'w').write('<resources xmlns:tools="http://schemas.android.com/tools" tools:keep="@string/google_app_id,@string/google_api_key,@string/gcm_defaultSenderId,@string/project_id,@raw/mensaje,@raw/zumbido"/>')
+
+          # Canales de notificación con tus propios sonidos
+          open('android/app/src/main/kotlin/xyz/jctecnologia/msn_casa/MainActivity.kt', 'w').write('''package xyz.jctecnologia.msn_casa
+
+          import android.app.NotificationChannel
+          import android.app.NotificationManager
+          import android.media.AudioAttributes
+          import android.net.Uri
+          import android.os.Build
+          import android.os.Bundle
+          import io.flutter.embedding.android.FlutterActivity
+
+          class MainActivity : FlutterActivity() {
+              override fun onCreate(savedInstanceState: Bundle?) {
+                  super.onCreate(savedInstanceState)
+                  canal("mensajes", "Mensajes", R.raw.mensaje)
+                  canal("zumbidos", "Zumbidos", R.raw.zumbido)
+              }
+
+              private fun canal(id: String, nombre: String, sonido: Int) {
+                  if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+                  val c = NotificationChannel(id, nombre, NotificationManager.IMPORTANCE_HIGH)
+                  val audio = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION).build()
+                  c.setSound(Uri.parse("android.resource://" + packageName + "/" + sonido), audio)
+                  c.enableVibration(true)
+                  getSystemService(NotificationManager::class.java).createNotificationChannel(c)
+              }
+          }
+          ''')
+
+          m = 'android/app/src/main/AndroidManifest.xml'
+          s = open(m).read()
+          s = s.replace('<application', '<uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>\n    <application', 1)
+          s = s.replace('</application>', '    <meta-data android:name="com.google.firebase.messaging.default_notification_channel_id" android:value="mensajes"/>\n    </application>')
+          open(m, 'w').write(s)
+
+          if not os.path.exists('google-services.json'):
+              print('::warning::Falta google-services.json: la APK saldra sin notificaciones')
+              raise SystemExit(0)
+          g = json.load(open('google-services.json'))
+          cl = [c for c in g['client'] if c['client_info']['android_client_info']['package_name'] == paquete]
+          if not cl:
+              raise SystemExit('google-services.json no es del paquete ' + paquete)
+          v = {'google_app_id': cl[0]['client_info']['mobilesdk_app_id'],
+               'google_api_key': cl[0]['api_key'][0]['current_key'],
+               'gcm_defaultSenderId': g['project_info']['project_number'],
+               'project_id': g['project_info']['project_id']}
+          x = ''.join(f'<string name="{k}" translatable="false">{val}</string>' for k, val in v.items())
+          open(res + '/values/firebase.xml', 'w').write(f'<resources>{x}</resources>')
+          print('Firebase configurado')
+          PY
       - run: flutter pub get
       - run: flutter build apk --release
       - uses: actions/upload-artifact@v4
