@@ -731,7 +731,14 @@ class _Chat extends State<Chat> {
   Timer? apagar;
   DateTime ultimoAviso = DateTime(2000);
   StreamSubscription? sub;
+  AppLifecycleListener? alVolver;
   String get otro => contacto['username'];
+
+  // Solo cuenta como leído si la app está en pantalla
+  bool get aLaVista {
+    final s = WidgetsBinding.instance.lifecycleState;
+    return s == null || s == AppLifecycleState.resumed;
+  }
 
   double salto = 0;
   Timer? temblor;
@@ -792,12 +799,14 @@ class _Chat extends State<Chat> {
         cargar();
       }
     });
+    alVolver = AppLifecycleListener(onResume: cargar);
     cargar();
   }
 
   @override
   void dispose() {
     sub?.cancel();
+    alVolver?.dispose();
     apagar?.cancel();
     temblor?.cancel();
     super.dispose();
@@ -808,7 +817,7 @@ class _Chat extends State<Chat> {
       final r = await api('GET', 'messages/$otro?limit=200');
       if (!mounted) return;
       setState(() => mensajes = r);
-      await api('POST', 'messages/$otro/read');
+      if (aLaVista) await api('POST', 'messages/$otro/read');
     } catch (e) {
       if (mounted) aviso(context, e);
     }
