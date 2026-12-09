@@ -141,6 +141,27 @@ void sonar(String n) {
   p.play(AssetSource('sonidos/$n.mp3')).catchError((_) {});
 }
 
+// El zumbido se deja cargado para que suene al instante
+final zumbador = AudioPlayer();
+Future<void> arranqueZumbido = Future.value();
+
+Future<void> prepararZumbido() async {
+  try {
+    await zumbador.setPlayerMode(PlayerMode.lowLatency);
+    await zumbador.setReleaseMode(ReleaseMode.stop);
+    await zumbador.setSource(AssetSource('sonidos/zumbido.mp3'));
+  } catch (_) {}
+}
+
+// Termina cuando el sonido ya ha empezado: entonces tiembla la ventana
+Future<void> sonarZumbido() => arranqueZumbido = () async {
+      try {
+        await zumbador.stop();
+        await zumbador.resume();
+        await Future.delayed(const Duration(milliseconds: 40));
+      } catch (_) {}
+    }();
+
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final p = await SharedPreferences.getInstance();
@@ -149,10 +170,11 @@ Future<void> main() async {
   miNombre = p.getString('nombre') ?? '';
   if (!(p.getBool('auto') ?? true)) token = '';
   await iniciarPush();
+  prepararZumbido();
   conectar();
   eventos.stream.listen((e) {
     if (e['type'] == 'message') sonar('mensaje');
-    if (e['type'] == 'buzz') sonar('zumbido');
+    if (e['type'] == 'buzz') sonarZumbido();
   });
   ciclo = AppLifecycleListener(onShow: () {
     if (!enSelector) sonar('abrir');
@@ -493,15 +515,28 @@ class _Contactos extends State<Contactos> {
     }
   }
 
-  // Banda de título original: relleno bajo la barra de estado + título del fondo
-  Widget barraTitulo() => Column(children: [
-        SizedBox(height: MediaQuery.of(context).padding.top, width: double.infinity, child: Image.asset('assets/imagenes/cab_estado.jpg', fit: BoxFit.fill)),
-        Stack(children: [
-          Image.asset('assets/imagenes/cab_titulo.jpg', width: double.infinity, fit: BoxFit.fitWidth),
-          Positioned(
-            right: 0,
-            top: 0,
-            child: PopupMenuButton<String>(
+  // Todas las medidas salen del ancho de la pantalla
+  double get w => MediaQuery.of(context).size.width;
+
+  Widget barraTitulo() {
+    final arriba = MediaQuery.of(context).padding.top;
+    return SizedBox(
+      height: arriba + w * .105,
+      child: Stack(children: [
+        Positioned.fill(child: Image.asset('assets/imagenes/cab_titulo.jpg', fit: BoxFit.fill)),
+        Padding(
+          padding: EdgeInsets.only(top: arriba, left: w * .025),
+          child: Row(children: [
+            Image.asset('assets/imagenes/logo.png', width: w * .075, height: w * .075, filterQuality: FilterQuality.high),
+            SizedBox(width: w * .018),
+            Expanded(
+              child: Text('Windows Live Messenger',
+                  maxLines: 1,
+                  textScaler: TextScaler.noScaling,
+                  style: TextStyle(fontSize: w * .048, fontWeight: FontWeight.w500, color: Colors.white, shadows: _sombra)),
+            ),
+            PopupMenuButton<String>(
+              padding: EdgeInsets.zero,
               icon: const Icon(Icons.more_vert, color: Colors.white),
               onSelected: (v) {
                 if (v == 'foto') menuFoto();
@@ -514,17 +549,19 @@ class _Contactos extends State<Contactos> {
                 PopupMenuItem(value: 'salir', child: Text('Cerrar sesión')),
               ],
             ),
-          ),
-        ]),
-      ]);
+          ]),
+        ),
+      ]),
+    );
+  }
 
   // Banda azul oscura: foto, nombre, estado y mensaje personal
   Widget cabecera() => Stack(children: [
         Positioned.fill(child: Image.asset('assets/imagenes/cab_perfil.jpg', fit: BoxFit.fill)),
         Padding(
-          padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
+          padding: EdgeInsets.fromLTRB(w * .027, w * .012, 8, w * .018),
           child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
-            GestureDetector(onTap: menuFoto, child: Avatar(yo, miAvatar, 72, miEstado)),
+            GestureDetector(onTap: menuFoto, child: Avatar(yo, miAvatar, w * .165, miEstado)),
             const SizedBox(width: 12),
             Expanded(
               child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -548,7 +585,7 @@ class _Contactos extends State<Contactos> {
                         ]),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 17, shadows: _sombra),
+                        style: const TextStyle(fontSize: 16, shadows: _sombra),
                       ),
                     ),
                     const Icon(Icons.arrow_drop_down, color: Colors.white),
@@ -561,7 +598,7 @@ class _Contactos extends State<Contactos> {
                       child: Text(miMensaje.isEmpty ? '<Escribe un mensaje personal>' : miMensaje,
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(color: const Color(0xCCFFFFFF), fontSize: 15, shadows: _sombra, fontStyle: miMensaje.isEmpty ? FontStyle.italic : FontStyle.normal)),
+                          style: TextStyle(color: const Color(0xCCFFFFFF), fontSize: 13.5, shadows: _sombra, fontStyle: miMensaje.isEmpty ? FontStyle.italic : FontStyle.normal)),
                     ),
                     const Icon(Icons.arrow_drop_down, color: Colors.white70),
                   ]),
@@ -576,13 +613,13 @@ class _Contactos extends State<Contactos> {
   Widget barraHerramientas() => Stack(children: [
         Positioned.fill(child: Image.asset('assets/imagenes/cab_barra.jpg', fit: BoxFit.fill)),
         SizedBox(
-          height: 40,
+          height: w * .08,
           child: Align(
             alignment: Alignment.centerLeft,
             child: InkWell(
               onTap: abrirSinLeer,
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
+                padding: const EdgeInsets.symmetric(horizontal: 14),
                 child: Row(mainAxisSize: MainAxisSize.min, children: [
                   const SobreWlm(),
                   const SizedBox(width: 6),
@@ -599,31 +636,40 @@ class _Contactos extends State<Contactos> {
         ),
       ]);
 
-  Widget buscador() => Padding(
-        padding: const EdgeInsets.fromLTRB(8, 10, 8, 8),
-        child: Row(children: [
-          Expanded(
+  Widget buscador() {
+    final alto = w * .08;
+    final linea = OutlineInputBorder(borderRadius: BorderRadius.circular(2), borderSide: const BorderSide(color: Color(0xFFB7C6D3)));
+    return Padding(
+      padding: EdgeInsets.fromLTRB(w * .025, w * .022, w * .025, w * .022),
+      child: Row(children: [
+        Expanded(
+          child: SizedBox(
+            height: alto,
             child: TextField(
               onChanged: (v) => setState(() => filtro = v),
+              textAlignVertical: TextAlignVertical.center,
+              style: const TextStyle(fontSize: 13.5),
               decoration: InputDecoration(
                 isDense: true,
                 filled: true,
                 fillColor: Colors.white,
                 hintText: 'Buscar un contacto',
                 hintStyle: const TextStyle(color: Color(0xFF9AA7B3)),
-                suffixIcon: const Icon(Icons.search, color: Color(0xFF5A7D99)),
-                contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(2), borderSide: const BorderSide(color: Color(0xFFB7C6D3))),
+                suffixIcon: Icon(Icons.search, size: alto * .65, color: const Color(0xFF5A7D99)),
+                suffixIconConstraints: BoxConstraints(minWidth: alto, maxHeight: alto),
+                contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+                border: linea,
+                enabledBorder: linea,
+                focusedBorder: linea,
               ),
             ),
           ),
-          const SizedBox(width: 8),
-          InkWell(
-            onTap: pronto,
-            child: Image.asset('assets/imagenes/invitar2.png', width: 38, height: 38),
-          ),
-        ]),
-      );
+        ),
+        SizedBox(width: w * .025),
+        InkWell(onTap: pronto, child: Image.asset('assets/imagenes/invitar2.png', width: alto, height: alto)),
+      ]),
+    );
+  }
 
   Widget grupo(String id, String titulo, List items) {
     final abierto = !cerrados.contains(id);
@@ -638,12 +684,12 @@ class _Contactos extends State<Contactos> {
         }),
         child: Container(
           width: double.infinity,
-          color: const Color(0xFFE6F0F8),
-          padding: const EdgeInsets.fromLTRB(6, 5, 10, 5),
+          color: Colors.white,
+          padding: const EdgeInsets.fromLTRB(6, 3, 10, 3),
           child: Row(children: [
             Icon(abierto ? Icons.expand_more : Icons.chevron_right, size: 20, color: const Color(0xFF6B8199)),
             const SizedBox(width: 4),
-            Text('$titulo ( ${items.length} )', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: Color(0xFF1D3A5C))),
+            Text('$titulo ( ${items.length} )', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: Color(0xFF1D3A5C))),
           ]),
         ),
       ),
@@ -662,9 +708,9 @@ class _Contactos extends State<Contactos> {
         cargar();
       },
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(26, 5, 12, 5),
+        padding: const EdgeInsets.fromLTRB(26, 4, 12, 4),
         child: Row(children: [
-          MunecoWlm(estado, tam: 24),
+          MunecoWlm(estado, tam: 20),
           const SizedBox(width: 8),
           Expanded(
             child: Text.rich(
@@ -676,7 +722,7 @@ class _Contactos extends State<Contactos> {
               ]),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 15),
+              style: const TextStyle(fontSize: 14),
             ),
           ),
           if (n > 0) Text('($n)', style: const TextStyle(fontWeight: FontWeight.bold, color: azul, fontSize: 15)),
@@ -694,35 +740,27 @@ class _Contactos extends State<Contactos> {
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.dark,
       child: Scaffold(
-        backgroundColor: const Color(0xFFE0EDF5),
+        backgroundColor: Colors.white,
         body: Column(children: [
           barraTitulo(),
           cabecera(),
           barraHerramientas(),
           Expanded(
-            child: Container(
-              decoration: const BoxDecoration(
-                  gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFFE4F1F9), Color(0xFFE0EDF5)])),
-              child: SafeArea(
-                top: false,
-                child: Column(children: [
-                  buscador(),
-                  Expanded(
-                    child: Container(
-                      margin: const EdgeInsets.fromLTRB(8, 0, 8, 6),
-                      decoration: BoxDecoration(color: Colors.white, border: Border.all(color: const Color(0xFFA9BFD1))),
-                      child: RefreshIndicator(
-                        onRefresh: cargar,
-                        child: ListView(physics: const AlwaysScrollableScrollPhysics(), children: [
-                          grupo('on', 'Conectados', conectados),
-                          grupo('off', 'Desconectados', desconectados),
-                        ]),
-                      ),
-                    ),
+            child: SafeArea(
+              top: false,
+              child: Column(children: [
+                buscador(),
+                Expanded(
+                  child: RefreshIndicator(
+                    onRefresh: cargar,
+                    child: ListView(padding: EdgeInsets.zero, physics: const AlwaysScrollableScrollPhysics(), children: [
+                      grupo('on', 'Conectados', conectados),
+                      grupo('off', 'Desconectados', desconectados),
+                    ]),
                   ),
-                  if (!tecladoAbierto) InkWell(onTap: abrirBlog, child: Image.asset('assets/imagenes/pie_publicidad.jpg', width: double.infinity, fit: BoxFit.fitWidth)),
-                ]),
-              ),
+                ),
+                if (!tecladoAbierto) InkWell(onTap: abrirBlog, child: Image.asset('assets/imagenes/pie_publicidad.jpg', width: double.infinity, fit: BoxFit.fitWidth)),
+              ]),
             ),
           ),
         ]),
@@ -788,13 +826,14 @@ class _Chat extends State<Chat> {
     }
     ultimoZumbido = DateTime.now();
     canal?.sink.add(jsonEncode({'type': 'buzz', 'to': otro}));
-    sonar('zumbido');
-    temblar();
+    sonarZumbido().then((_) => temblar());
     anotar('Has enviado un zumbido.');
   }
 
   void recibirZumbido() {
-    temblar();
+    arranqueZumbido.then((_) {
+      if (mounted) temblar();
+    });
     anotar('${contacto['display_name']} te ha enviado un zumbido.');
   }
 
