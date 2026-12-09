@@ -5,25 +5,38 @@ import 'main.dart';
 // Notificaciones con la app cerrada (Firebase Cloud Messaging).
 // Android muestra la notificación solo; aquí únicamente registramos el móvil.
 bool pushListo = false;
+String errorInicio = '';
 
 Future<void> iniciarPush() async {
   try {
     await Firebase.initializeApp();
     pushListo = true;
-    FirebaseMessaging.instance.onTokenRefresh.listen((_) => registrarPush());
-  } catch (_) {
-    // Falta google-services.json: la app funciona igual, pero sin avisos.
+    FirebaseMessaging.instance.onTokenRefresh.listen((_) => registrarPush(pedirPermiso: false));
+  } catch (e) {
+    errorInicio = '$e';
   }
 }
 
-// Pide permiso y envía al servidor el identificador de este móvil
-Future<void> registrarPush() async {
-  if (!pushListo || token.isEmpty) return;
+// Envía al servidor el identificador de este móvil y devuelve un informe
+Future<String> registrarPush({bool pedirPermiso = true}) async {
+  if (!pushListo) return 'Firebase no ha arrancado:\n$errorInicio';
+  if (token.isEmpty) return 'No hay sesión iniciada.';
+  var paso = 'pedir el permiso';
   try {
-    await FirebaseMessaging.instance.requestPermission();
-    final t = await FirebaseMessaging.instance.getToken();
-    if (t != null) await api('POST', 'push/register', {'token': t});
-  } catch (_) {}
+    var permiso = '';
+    if (pedirPermiso) {
+      final p = await FirebaseMessaging.instance.requestPermission();
+      permiso = p.authorizationStatus == AuthorizationStatus.authorized ? 'Permiso: concedido\n' : 'Permiso: NO concedido\n';
+    }
+    paso = 'obtener el identificador de Google';
+    final t = await FirebaseMessaging.instance.getToken().timeout(const Duration(seconds: 30));
+    if (t == null) return '${permiso}Google no ha dado identificador a este móvil.';
+    paso = 'registrarlo en el servidor';
+    await api('POST', 'push/register', {'token': t});
+    return '${permiso}Este móvil ha quedado registrado como "$yo".';
+  } catch (e) {
+    return 'Fallo al $paso:\n$e';
+  }
 }
 
 // Al cerrar sesión este móvil deja de recibir avisos

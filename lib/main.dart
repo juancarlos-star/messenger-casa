@@ -341,6 +341,7 @@ class _Contactos extends State<Contactos> {
     super.initState();
     sub = eventos.stream.listen((e) {
       if (['message', 'read', 'presence', 'hello'].contains(e['type'])) cargar();
+      if (e['type'] == 'hello') registrarPush(pedirPermiso: false); // reintenta al reconectar
     });
     cargar();
     registrarPush();
@@ -383,6 +384,20 @@ class _Contactos extends State<Contactos> {
     if (mounted) {
       Navigator.pushAndRemoveUntil(context, MaterialPageRoute(builder: (_) => const Entrar()), (_) => false);
     }
+  }
+
+  Future<void> estadoAvisos() async {
+    aviso(context, 'Comprobando...');
+    final informe = await registrarPush();
+    if (!mounted) return;
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Notificaciones'),
+        content: SingleChildScrollView(child: SelectableText(informe)),
+        actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cerrar'))],
+      ),
+    );
   }
 
   Future<void> elegirFoto(ImageSource origen) async {
@@ -490,10 +505,12 @@ class _Contactos extends State<Contactos> {
               icon: const Icon(Icons.more_vert, color: Colors.white),
               onSelected: (v) {
                 if (v == 'foto') menuFoto();
+                if (v == 'avisos') estadoAvisos();
                 if (v == 'salir') salir();
               },
               itemBuilder: (_) => const [
                 PopupMenuItem(value: 'foto', child: Text('Cambiar mi foto')),
+                PopupMenuItem(value: 'avisos', child: Text('Estado de las notificaciones')),
                 PopupMenuItem(value: 'salir', child: Text('Cerrar sesión')),
               ],
             ),
