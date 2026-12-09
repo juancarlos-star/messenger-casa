@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'llamada.dart';
+import 'push.dart';
 import 'wlm.dart';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:file_picker/file_picker.dart';
@@ -147,6 +148,7 @@ Future<void> main() async {
   yo = p.getString('yo') ?? '';
   miNombre = p.getString('nombre') ?? '';
   if (!(p.getBool('auto') ?? true)) token = '';
+  await iniciarPush();
   conectar();
   eventos.stream.listen((e) {
     if (e['type'] == 'message') sonar('mensaje');
@@ -341,6 +343,7 @@ class _Contactos extends State<Contactos> {
       if (['message', 'read', 'presence', 'hello'].contains(e['type'])) cargar();
     });
     cargar();
+    registrarPush();
   }
 
   @override
@@ -375,6 +378,7 @@ class _Contactos extends State<Contactos> {
     token = '';
     reintento?.cancel();
     canal?.sink.close();
+    borrarPush();
     (await SharedPreferences.getInstance()).remove('token');
     if (mounted) {
       Navigator.pushAndRemoveUntil(context, MaterialPageRoute(builder: (_) => const Entrar()), (_) => false);
