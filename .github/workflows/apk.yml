@@ -102,6 +102,17 @@ jobs:
           open(res + '/values/firebase.xml', 'w').write(f'<resources>{x}</resources>')
           print('Firebase configurado')
           PY
+      - name: Icono de la app y de los avisos
+        run: |
+          R=android/app/src/main/res
+          M=android/app/src/main/AndroidManifest.xml
+          mkdir -p $R/mipmap-anydpi-v26 $R/mipmap-xxxhdpi $R/drawable-xxxhdpi
+          rm -f $R/mipmap-*/ic_launcher.png
+          cp assets/imagenes/icono_app.png $R/mipmap-xxxhdpi/ic_launcher.png
+          cp assets/imagenes/icono_app.png $R/mipmap-xxxhdpi/ic_frente.png
+          cp assets/imagenes/icono_aviso.png $R/drawable-xxxhdpi/ic_aviso.png
+          echo '<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android"><background android:drawable="@android:color/white"/><foreground android:drawable="@mipmap/ic_frente"/></adaptive-icon>' > $R/mipmap-anydpi-v26/ic_launcher.xml
+          sed -i 's|</application>|    <meta-data android:name="com.google.firebase.messaging.default_notification_icon" android:resource="@drawable/ic_aviso"/>\n    </application>|' $M
       - run: flutter pub get
       - run: flutter build apk --release
       - uses: actions/upload-artifact@v4
