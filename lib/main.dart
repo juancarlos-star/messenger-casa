@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dibujo.dart';
 import 'llamada.dart';
 import 'push.dart';
 import 'wlm.dart';
@@ -908,6 +909,19 @@ class _Chat extends State<Chat> {
     if (mounted) setState(() => subiendo = false);
   }
 
+  // ---------- Escritura a mano ----------
+  Future<void> abrirDibujo() async {
+    if (grabando || subiendo) return;
+    if (pend != null) {
+      aviso(context, 'Ya tienes un archivo adjunto. Envíalo o quítalo antes de dibujar.');
+      return;
+    }
+    final ruta = await Navigator.push<String>(context, MaterialPageRoute(builder: (_) => const PantallaDibujo()));
+    if (ruta == null || !mounted) return;
+    final tamano = await File(ruta).length();
+    if (mounted) setState(() => pend = {'path': ruta, 'name': ruta.split('/').last, 'size': tamano, 'kind': 'image'});
+  }
+
   // ---------- Notas de voz ----------
   AudioRecorder? _grab;
   AudioRecorder get grabador => _grab ??= AudioRecorder();
@@ -1098,7 +1112,7 @@ class _Chat extends State<Chat> {
     if (f == null) return SelectableText(t, style: estilo);
     Widget adj;
     if (m['type'] == 'image') {
-      adj = imagen(f);
+      adj = '${f['name']}'.startsWith('dibujo_') ? DibujoChat(f) : imagen(f);
     } else if (m['type'] == 'video') {
       adj = miniaturaVideo(f);
     } else if (m['type'] == 'audio' || '${f['name']}'.startsWith('nota_de_voz')) {
@@ -1281,7 +1295,7 @@ class _Chat extends State<Chat> {
           iconoHerramienta('assets/imagenes/icono_zumbido.png', 'Zumbido', zumbar),
           iconoHerramienta('assets/imagenes/icono_voz.png', 'Clip de voz', iniciarGrabacion),
           iconoHerramienta('assets/imagenes/icono_fuente.png', 'Fuente y estilo de texto', pronto),
-          iconoHerramienta('assets/imagenes/icono_pincel.png', 'Escritura a mano', pronto),
+          iconoHerramienta('assets/imagenes/icono_pincel.png', 'Escritura a mano', abrirDibujo),
         ]),
       );
 
