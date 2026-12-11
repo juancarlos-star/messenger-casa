@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dibujo.dart';
 import 'fuentes.dart';
+import 'guinos.dart';
 import 'llamada.dart';
 import 'presencia.dart';
 import 'push.dart';
@@ -187,7 +188,7 @@ Future<void> main() async {
   conectar();
   iniciarPresencia();
   eventos.stream.listen((e) {
-    if (e['type'] == 'message') sonar('mensaje');
+    if (e['type'] == 'message' && !eventoEsGuino(e)) sonar('mensaje');
     if (e['type'] == 'buzz') sonarZumbido();
   });
   ciclo = AppLifecycleListener(onShow: () {
@@ -822,6 +823,91 @@ class _Chat extends State<Chat> {
   DateTime ultimoZumbido = DateTime(2000);
   final locales = <Map>[];
 
+  // ---------- Guiños ----------
+  Guino? guinoActivo;
+  int _serieGuino = 0;
+  Timer? guinoTimer;
+  DateTime ultimoGuino = DateTime(2000);
+  final _guinosVistos = <String>{};
+  bool _guinosListo = false;
+
+  Future<void> reproducirGuino(Guino g) async {
+    final serie = ++_serieGuino;
+    guinoTimer?.cancel();
+    final img = AssetImage(g.animacion);
+    try {
+      await img.evict(); // para que la animación empiece siempre desde el primer fotograma
+      if (!mounted || serie != _serieGuino) return;
+      await precacheImage(img, context);
+    } catch (_) {}
+    if (!mounted || serie != _serieGuino) return;
+    setState(() => guinoActivo = g);
+    sonarGuino(g);
+    guinoTimer = Timer(Duration(milliseconds: g.ms), () {
+      if (mounted && serie == _serieGuino) cerrarGuino();
+    });
+  }
+
+  void cerrarGuino() {
+    guinoTimer?.cancel();
+    final g = guinoActivo;
+    detenerSonidoGuino();
+    if (mounted) setState(() => guinoActivo = null);
+    if (g != null) unawaited(AssetImage(g.animacion).evict());
+  }
+
+  Future<void> elegirGuino() async {
+    if (grabando) {
+      aviso(context, 'Envía o cancela la nota de voz antes de enviar un guiño.');
+      return;
+    }
+    actividad();
+    final g = await showDialog<Guino>(context: context, builder: (_) => const SelectorGuinos());
+    if (g == null || !mounted) return;
+    if (DateTime.now().difference(ultimoGuino).inSeconds < 3) {
+      aviso(context, 'Espera unos segundos para enviar otro guiño.');
+      return;
+    }
+    ultimoGuino = DateTime.now();
+    reproducirGuino(g);
+    try {
+      await api('POST', 'messages/$otro', {'text': g.texto});
+      await cargar();
+    } catch (e) {
+      if (mounted) aviso(context, e);
+    }
+  }
+
+  // Reproduce los guiños recibidos que aún no se han visto
+  void revisarGuinos() {
+    if (!aLaVista) return;
+    final primera = !_guinosListo;
+    _guinosListo = true;
+    final ahora = DateTime.now().millisecondsSinceEpoch;
+    Guino? nuevo;
+    for (final m in mensajes) {
+      if (m is! Map || m['from'] != otro || m['file'] != null) continue;
+      final g = guinoDeTexto('${m['text'] ?? ''}');
+      if (g == null) continue;
+      if (!_guinosVistos.add('${m['id'] ?? m['created_at']}')) continue;
+      // Al abrir el chat solo suenan los no leídos de los últimos 10 minutos
+      final reciente = !primera || ahora - (m['created_at'] as int) < 10 * 60 * 1000;
+      if (m['read_at'] == null && reciente) nuevo = g;
+    }
+    if (nuevo != null) reproducirGuino(nuevo);
+  }
+
+  Widget guinoEnChat(Guino g) => InkWell(
+        onTap: () => reproducirGuino(g),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Image.asset(g.miniatura, width: 40, height: 40, fit: BoxFit.contain),
+          const SizedBox(width: 8),
+          Flexible(child: Text('Guiño: ${g.nombre}', style: const TextStyle(fontSize: 15, color: azul, fontStyle: FontStyle.italic))),
+          const SizedBox(width: 6),
+          const Icon(Icons.play_circle_outline, size: 18, color: azul),
+        ]),
+      );
+
   void anotar(String t) {
     if (mounted) setState(() => locales.add({'sistema': true, 'text': t, 'created_at': DateTime.now().millisecondsSinceEpoch}));
   }
@@ -893,6 +979,8 @@ class _Chat extends State<Chat> {
     alVolver?.dispose();
     apagar?.cancel();
     temblor?.cancel();
+    guinoTimer?.cancel();
+    detenerSonidoGuino();
     relojGrab?.cancel();
     final g = _grab;
     if (g != null) g.cancel().catchError((_) {}).whenComplete(() => g.dispose().catchError((_) {}));
@@ -904,6 +992,7 @@ class _Chat extends State<Chat> {
       final r = await api('GET', 'messages/$otro?limit=200');
       if (!mounted) return;
       setState(() => mensajes = r);
+      revisarGuinos();
       if (aLaVista) await api('POST', 'messages/$otro/read');
     } catch (e) {
       if (mounted) aviso(context, e);
@@ -1138,6 +1227,8 @@ class _Chat extends State<Chat> {
     final estilo = EstiloTexto.aplicar(TextStyle(fontSize: 16, color: color));
     final f = m['file'];
     final t = '${m['text'] ?? ''}';
+    final gu = f == null ? guinoDeTexto(t) : null;
+    if (gu != null) return guinoEnChat(gu);
     if (f == null) return SelectableText(t, style: estilo);
     Widget adj;
     if (m['type'] == 'image') {
@@ -1324,7 +1415,7 @@ class _Chat extends State<Chat> {
               });
             }
           }, flecha: true),
-          iconoHerramienta('assets/imagenes/icono_guino.png', 'Guiño', pronto),
+          iconoHerramienta('assets/imagenes/icono_guino.png', 'Guiño', elegirGuino),
           iconoHerramienta('assets/imagenes/icono_zumbido.png', 'Zumbido', zumbar),
           iconoHerramienta('assets/imagenes/icono_voz.png', 'Clip de voz', iniciarGrabacion),
           iconoHerramienta('assets/imagenes/icono_fuente.png', 'Fuente y estilo de texto', () {
@@ -1531,6 +1622,7 @@ class _Chat extends State<Chat> {
               ),
             ),
           ]),
+          if (guinoActivo != null) Positioned.fill(child: GuinoVista(guinoActivo!, _serieGuino, cerrarGuino)),
           ]),
         ),
       ),
