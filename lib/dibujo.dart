@@ -170,18 +170,45 @@ class _PantallaDibujo extends State<PantallaDibujo> {
   Widget botonGoma() => GestureDetector(
         onTap: () => setState(() => goma = !goma),
         child: Container(
-          width: 30,
-          height: 30,
+          height: 34,
+          padding: const EdgeInsets.symmetric(horizontal: 10),
           decoration: BoxDecoration(
-              color: goma ? celeste : Colors.white,
-              shape: BoxShape.circle,
-              border: Border.all(color: goma ? azulOscuro : Colors.black26, width: goma ? 3 : 1)),
-          child: const Icon(Icons.backspace_outlined, size: 16, color: Colors.black87),
+              color: goma ? azul : Colors.white,
+              borderRadius: BorderRadius.circular(17),
+              border: Border.all(color: azulOscuro, width: goma ? 3 : 1)),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            Icon(Icons.backspace_outlined, size: 18, color: goma ? Colors.white : Colors.black87),
+            const SizedBox(width: 5),
+            Text('Borrador', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: goma ? Colors.white : Colors.black87)),
+          ]),
         ),
       );
 
+  // Evita perder el dibujo al volver atrás sin querer
+  Future<void> confirmarSalida() async {
+    final si = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('¿Salir y perder el dibujo?'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Seguir dibujando')),
+          TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Salir')),
+        ],
+      ),
+    );
+    if (si == true && mounted) Navigator.pop(context);
+  }
+
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) => PopScope(
+        canPop: trazos.isEmpty,
+        onPopInvokedWithResult: (salio, _) {
+          if (!salio) confirmarSalida();
+        },
+        child: pantalla(),
+      );
+
+  Widget pantalla() => Scaffold(
         backgroundColor: const Color(0xFFD5E5F7),
         appBar: barra('Escritura a mano', [
           IconButton(tooltip: 'Deshacer', icon: const Icon(Icons.undo), onPressed: deshacer),
@@ -212,7 +239,12 @@ class _PantallaDibujo extends State<PantallaDibujo> {
               padding: const EdgeInsets.symmetric(horizontal: 8),
               child: Row(children: [
                 for (final c in colores) muestraColor(c),
-                botonGoma(),
+                Expanded(
+                  child: Align(
+                    alignment: Alignment.centerRight,
+                    child: FittedBox(fit: BoxFit.scaleDown, child: botonGoma()),
+                  ),
+                ),
               ]),
             ),
             Padding(

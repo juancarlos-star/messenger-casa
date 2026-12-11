@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dibujo.dart';
 import 'fuentes.dart';
 import 'llamada.dart';
+import 'presencia.dart';
 import 'push.dart';
 import 'wlm.dart';
 import 'package:audioplayers/audioplayers.dart';
@@ -19,6 +20,7 @@ import 'package:record/record.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:video_player/video_player.dart';
+import 'package:web_socket_channel/io.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
 const host = 'msn.jctecnologia.xyz';
@@ -102,11 +104,19 @@ String tam(num b) => b < 1048576 ? '${(b / 1024).ceil()} KB' : '${(b / 1048576).
 void conectar() {
   reintento?.cancel();
   if (token.isEmpty) return;
-  final c = WebSocketChannel.connect(Uri.parse('wss://$host/ws?token=$token'));
+  // El ping detecta en pocos segundos que el teléfono se ha quedado sin internet
+  final c = IOWebSocketChannel.connect(Uri.parse('wss://$host/ws?token=$token'),
+      pingInterval: const Duration(seconds: 10), connectTimeout: const Duration(seconds: 15));
   canal = c;
-  c.ready.catchError((_) {});
+  c.ready.then((_) {
+    if (canal == c) {
+      hayConexion.value = true;
+      actividadPendiente();
+    }
+  }).catchError((_) {});
   void caido() {
     if (canal != c || token.isEmpty) return;
+    hayConexion.value = false;
     reintento?.cancel();
     reintento = Timer(const Duration(seconds: 5), conectar);
   }
@@ -175,12 +185,16 @@ Future<void> main() async {
   await iniciarPush();
   prepararZumbido();
   conectar();
+  iniciarPresencia();
   eventos.stream.listen((e) {
     if (e['type'] == 'message') sonar('mensaje');
     if (e['type'] == 'buzz') sonarZumbido();
   });
   ciclo = AppLifecycleListener(onShow: () {
-    if (!enSelector) sonar('abrir');
+    if (!enSelector) {
+      sonar('abrir');
+      actividad();
+    }
   });
   sonar('abrir');
   escucharLlamadas();
@@ -278,6 +292,7 @@ class _Entrar extends State<Entrar> {
       token = r['token'];
       yo = r['user']['username'];
       miNombre = r['user']['display_name'];
+      await olvidarAutoAusente();
       await api('PUT', 'me', {'status': estado});
       final p = await SharedPreferences.getInstance();
       await p.setString('token', token);
@@ -287,6 +302,7 @@ class _Entrar extends State<Entrar> {
       await p.setString('c', recordarClave ? clave.text : '');
       await p.setBool('auto', auto);
       conectar();
+      actividad();
       if (mounted) Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => const Contactos()));
     } catch (e) {
       if (mounted) {
@@ -402,6 +418,7 @@ class _Contactos extends State<Contactos> {
   Future<void> salir() async {
     if (token.isEmpty) return;
     token = '';
+    detenerPresencia();
     reintento?.cancel();
     canal?.sink.close();
     borrarPush();
@@ -572,7 +589,9 @@ class _Contactos extends State<Contactos> {
                   padding: EdgeInsets.zero,
                   onSelected: (v) async {
                     try {
+                      await olvidarAutoAusente();
                       await api('PUT', 'me', {'status': v});
+                      actividad();
                       cargar();
                     } catch (e) {
                       if (mounted) aviso(context, e);
@@ -713,7 +732,7 @@ class _Contactos extends State<Contactos> {
       child: Padding(
         padding: const EdgeInsets.fromLTRB(26, 4, 12, 4),
         child: Row(children: [
-          MunecoWlm(estado, tam: 20),
+          IconoEstado(estado),
           const SizedBox(width: 8),
           Expanded(
             child: Text.rich(
@@ -828,6 +847,7 @@ class _Chat extends State<Chat> {
       return;
     }
     ultimoZumbido = DateTime.now();
+    actividad();
     canal?.sink.add(jsonEncode({'type': 'buzz', 'to': otro}));
     sonarZumbido().then((_) => temblar());
     anotar('Has enviado un zumbido.');
@@ -852,6 +872,8 @@ class _Chat extends State<Chat> {
         });
       } else if (e['type'] == 'presence' && e['user']['username'] == otro) {
         setState(() => contacto = {...contacto, ...(e['user'] as Map)});
+      } else if (e['type'] == 'presence' && e['user']['username'] == yo) {
+        setState(() {});
       } else if (e['type'] == 'buzz' && (e['from'] == null || e['from'] == otro)) {
         recibirZumbido();
       } else if (e['type'] == 'hello' || e['type'] == 'read' || (e['type'] == 'message' && e['message']['from'] == otro)) {
@@ -893,6 +915,7 @@ class _Chat extends State<Chat> {
       await enviarNota();
       return;
     }
+    actividad();
     final t = texto.text.trim();
     if (enviando || subiendo || (t.isEmpty && pend == null)) return;
     enviando = true;
@@ -916,6 +939,7 @@ class _Chat extends State<Chat> {
   // ---------- Escritura a mano ----------
   Future<void> abrirDibujo() async {
     if (grabando || subiendo) return;
+    actividad();
     if (pend != null) {
       aviso(context, 'Ya tienes un archivo adjunto. Envíalo o quítalo antes de dibujar.');
       return;
@@ -936,6 +960,7 @@ class _Chat extends State<Chat> {
 
   Future<void> iniciarGrabacion() async {
     if (grabando || iniciando || enviando || subiendo) return;
+    actividad();
     if (pend != null) {
       aviso(context, 'Quita el archivo adjunto antes de grabar una nota de voz.');
       return;
@@ -1222,8 +1247,7 @@ class _Chat extends State<Chat> {
   double get _alto => MediaQuery.of(context).size.height;
 
   Widget cabecera() {
-    final estado = estados[contacto['status']] ?? 'Desconectado';
-    final conectado = contacto['status'] != 'offline';
+    final estado = !hayConexion.value ? 'Sin conexión' : estados[contacto['status']] ?? 'Desconectado';
     return SizedBox(
       height: _alto * 0.110 - MediaQuery.of(context).padding.top,
       child: Row(children: [
@@ -1231,7 +1255,7 @@ class _Chat extends State<Chat> {
             padding: EdgeInsets.zero,
             icon: const Icon(Icons.arrow_left, size: 40, color: Color(0xFF1B4A8A)),
             onPressed: () => Navigator.pop(context)),
-        Image.asset(conectado ? 'assets/imagenes/usuario_disponible.png' : 'assets/imagenes/usuario_no_disponible.png', width: 32, height: 32),
+        IconoEstado('${contacto['status']}', tam: 36),
         const SizedBox(width: 8),
         Expanded(
           child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -1348,24 +1372,28 @@ class _Chat extends State<Chat> {
 
   Widget botonEnviar() {
     final activo = !subiendo;
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: activo ? enviar : null,
-        borderRadius: BorderRadius.circular(4),
-        child: Ink(
-          width: 66,
-          height: 32,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(4),
-            border: Border.all(color: const Color(0xFF1D5490)),
-            gradient: const LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                stops: [0, .49, .5, 1],
-                colors: [Color(0xFF8CC0EE), Color(0xFF4A8FD3), Color(0xFF2F74BC), Color(0xFF4A8FD3)]),
+    // Centrado respecto al cuadro de texto (64 de alto)
+    return Padding(
+      padding: const EdgeInsets.only(top: 16),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: activo ? enviar : null,
+          borderRadius: BorderRadius.circular(4),
+          child: Ink(
+            width: 66,
+            height: 32,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(4),
+              border: Border.all(color: const Color(0xFF1D5490)),
+              gradient: const LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  stops: [0, .49, .5, 1],
+                  colors: [Color(0xFF8CC0EE), Color(0xFF4A8FD3), Color(0xFF2F74BC), Color(0xFF4A8FD3)]),
+            ),
+            child: Center(child: Text('Enviar', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w500, color: activo ? Colors.white : Colors.white54))),
           ),
-          child: Center(child: Text('Enviar', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w500, color: activo ? Colors.white : Colors.white54))),
         ),
       ),
     );
@@ -1394,6 +1422,7 @@ class _Chat extends State<Chat> {
               focusedBorder: campo,
             ),
             onChanged: (_) {
+              actividad();
               if (DateTime.now().difference(ultimoAviso).inSeconds < 2) return;
               ultimoAviso = DateTime.now();
               canal?.sink.add(jsonEncode({'type': 'typing', 'to': otro}));
@@ -1421,7 +1450,7 @@ class _Chat extends State<Chat> {
             Positioned(top: 0, left: 0, right: 0, height: _alto, child: Image.asset('assets/imagenes/fondo_pantalla.jpg', fit: BoxFit.fill)),
             Column(children: [
             SizedBox(height: MediaQuery.of(context).padding.top),
-            cabecera(),
+            ValueListenableBuilder<bool>(valueListenable: hayConexion, builder: (_, __, ___) => cabecera()),
             barraBotones(),
             Expanded(
               child: Container(

@@ -1,0 +1,103 @@
+import 'dart:async';
+import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'main.dart';
+import 'wlm.dart';
+
+/// true mientras este teléfono tiene conexión con el servidor.
+final hayConexion = ValueNotifier<bool>(true);
+
+/// Tiempo sin escribir para pasar a "descanso".
+const esperaDescanso = Duration(minutes: 3);
+
+Timer? _reloj;
+bool _autoAusente = false; // el "Ausente" lo puso la app, no la persona
+bool _volviendo = false;
+
+Future<void> iniciarPresencia() async {
+  final p = await SharedPreferences.getInstance();
+  _autoAusente = p.getBool('autoAusente') ?? false;
+  actividad();
+}
+
+/// Se llama al abrir la app y cada vez que la persona escribe o envía algo.
+void actividad() {
+  _reloj?.cancel();
+  if (token.isEmpty) return;
+  _reloj = Timer(esperaDescanso, _descansar);
+  if (_autoAusente) _volver();
+}
+
+/// Al recuperar la conexión, quita un descanso automático que haya quedado puesto.
+void actividadPendiente() {
+  if (_autoAusente && (_reloj?.isActive ?? false)) _volver();
+}
+
+/// Al elegir un estado a mano o iniciar/cerrar sesión, manda lo elegido.
+Future<void> olvidarAutoAusente() async {
+  await _marcar(false);
+}
+
+void detenerPresencia() {
+  _reloj?.cancel();
+  olvidarAutoAusente();
+}
+
+Future<void> _marcar(bool v) async {
+  _autoAusente = v;
+  (await SharedPreferences.getInstance()).setBool('autoAusente', v);
+}
+
+Future<void> _poner(String estado) async {
+  await api('PUT', 'me', {'status': estado});
+  miEstado = estado;
+  // Refresca los muñequitos propios en pantalla
+  eventos.add({'type': 'presence', 'user': {'username': yo, 'status': estado}});
+}
+
+Future<void> _descansar() async {
+  if (token.isEmpty) return;
+  try {
+    final me = await api('GET', 'me');
+    // Ocupado o Invisible no se tocan
+    if (me['status'] != 'available') return;
+    await _marcar(true);
+    await _poner('away');
+  } catch (_) {
+    // Sin conexión: ya se muestra el muñequito gris
+  }
+}
+
+Future<void> _volver() async {
+  if (_volviendo) return;
+  _volviendo = true;
+  try {
+    final me = await api('GET', 'me');
+    if (me['status'] == 'away') await _poner('available');
+    await _marcar(false);
+  } catch (_) {
+    // Se reintenta con la siguiente actividad o al reconectar
+  }
+  _volviendo = false;
+}
+
+/// Muñequito de estado de la lista de contactos y de la ventana de chat.
+class IconoEstado extends StatelessWidget {
+  final String estado;
+  final double tam;
+  const IconoEstado(this.estado, {this.tam = 24, super.key});
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<bool>(
+        valueListenable: hayConexion,
+        builder: (_, hay, __) {
+          if (hay && estado == 'busy') return MunecoWlm('busy', tam: tam);
+          final nombre = !hay || estado == 'offline' || estado == 'invisible'
+              ? 'usuario_no_disponible_hd'
+              : estado == 'away'
+                  ? 'icono_descanso'
+                  : 'usuario_disponible_hd';
+          return Image.asset('assets/imagenes/$nombre.png', width: tam, height: tam, filterQuality: FilterQuality.medium);
+        },
+      );
+}
