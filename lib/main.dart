@@ -13,6 +13,7 @@ import 'package:http_parser/http_parser.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:mime/mime.dart';
 import 'package:open_filex/open_filex.dart';
+import 'package:record/record.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:video_player/video_player.dart';
@@ -865,6 +866,9 @@ class _Chat extends State<Chat> {
     alVolver?.dispose();
     apagar?.cancel();
     temblor?.cancel();
+    relojGrab?.cancel();
+    final g = _grab;
+    if (g != null) g.cancel().catchError((_) {}).whenComplete(() => g.dispose().catchError((_) {}));
     super.dispose();
   }
 
@@ -880,6 +884,10 @@ class _Chat extends State<Chat> {
   }
 
   Future<void> enviar() async {
+    if (grabando) {
+      await enviarNota();
+      return;
+    }
     final t = texto.text.trim();
     if (enviando || subiendo || (t.isEmpty && pend == null)) return;
     enviando = true;
@@ -895,6 +903,100 @@ class _Chat extends State<Chat> {
       await cargar();
     } catch (e) {
       if (mounted) aviso(context, e);
+    }
+    enviando = false;
+    if (mounted) setState(() => subiendo = false);
+  }
+
+  // ---------- Notas de voz ----------
+  AudioRecorder? _grab;
+  AudioRecorder get grabador => _grab ??= AudioRecorder();
+  bool grabando = false, iniciando = false, parpadeo = true;
+  int segundosGrab = 0;
+  DateTime inicioGrab = DateTime.now();
+  Timer? relojGrab;
+
+  Future<void> iniciarGrabacion() async {
+    if (grabando || iniciando || enviando || subiendo) return;
+    if (pend != null) {
+      aviso(context, 'Quita el archivo adjunto antes de grabar una nota de voz.');
+      return;
+    }
+    iniciando = true;
+    try {
+      final permiso = await sinSonido(() => grabador.hasPermission());
+      if (!permiso) {
+        if (mounted) aviso(context, 'Necesito el permiso del micrófono para grabar.');
+        return;
+      }
+      final dir = Directory('${Directory.systemTemp.path}/msn');
+      await dir.create(recursive: true);
+      final ruta = '${dir.path}/nota_de_voz_${DateTime.now().millisecondsSinceEpoch}.m4a';
+      await grabador.start(const RecordConfig(encoder: AudioEncoder.aacLc, bitRate: 64000, numChannels: 1), path: ruta);
+      inicioGrab = DateTime.now();
+      relojGrab?.cancel();
+      relojGrab = Timer.periodic(const Duration(milliseconds: 500), (_) {
+        if (!mounted) return;
+        setState(() {
+          segundosGrab = DateTime.now().difference(inicioGrab).inSeconds;
+          parpadeo = !parpadeo;
+        });
+      });
+      if (mounted) {
+        setState(() {
+          grabando = true;
+          segundosGrab = 0;
+          parpadeo = true;
+          emojis = false;
+        });
+      }
+    } catch (e) {
+      if (mounted) aviso(context, 'No se pudo empezar a grabar: $e');
+    } finally {
+      iniciando = false;
+    }
+  }
+
+  Future<void> cancelarGrabacion() async {
+    relojGrab?.cancel();
+    try {
+      await grabador.cancel();
+    } catch (_) {}
+    if (mounted) setState(() => grabando = false);
+  }
+
+  Future<void> enviarNota() async {
+    if (enviando || subiendo) return;
+    enviando = true;
+    relojGrab?.cancel();
+    String? ruta;
+    try {
+      ruta = await grabador.stop();
+      if (mounted) setState(() => grabando = false);
+      if (ruta == null) throw 'No se pudo guardar la nota de voz.';
+      if (DateTime.now().difference(inicioGrab).inMilliseconds < 800) {
+        try {
+          await File(ruta).delete();
+        } catch (_) {}
+        if (mounted) aviso(context, 'La nota de voz es demasiado corta.');
+      } else {
+        if (mounted) setState(() => subiendo = true);
+        await subirArchivo('POST', 'messages/$otro', ruta, 'nota_de_voz.m4a', {'text': ''});
+        try {
+          await File(ruta).delete();
+        } catch (_) {}
+        await cargar();
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => grabando = false);
+        aviso(context, e);
+      }
+      // Si falló la subida, la nota queda adjunta para reintentar con Enviar
+      if (ruta != null && await File(ruta).exists()) {
+        final tamano = await File(ruta).length();
+        if (mounted) setState(() => pend = {'path': ruta, 'name': 'nota_de_voz.m4a', 'size': tamano, 'kind': 'file'});
+      }
     }
     enviando = false;
     if (mounted) setState(() => subiendo = false);
@@ -999,17 +1101,18 @@ class _Chat extends State<Chat> {
       adj = imagen(f);
     } else if (m['type'] == 'video') {
       adj = miniaturaVideo(f);
+    } else if (m['type'] == 'audio' || '${f['name']}'.startsWith('nota_de_voz')) {
+      adj = NotaVoz(f);
     } else {
-      final audio = m['type'] == 'audio';
       adj = InkWell(
         onTap: () => abrirArchivo(f),
         child: Container(
           padding: const EdgeInsets.all(8),
           decoration: BoxDecoration(color: celeste, borderRadius: BorderRadius.circular(8)),
           child: Row(mainAxisSize: MainAxisSize.min, children: [
-            Icon(audio ? Icons.mic : Icons.insert_drive_file, color: azul),
+            Icon(Icons.insert_drive_file, color: azul),
             const SizedBox(width: 8),
-            Flexible(child: Text('${audio ? 'Nota de voz' : f['name']} · ${tam(f['size'])}', style: TextStyle(color: color))),
+            Flexible(child: Text('${f['name']} · ${tam(f['size'])}', style: TextStyle(color: color))),
           ]),
         ),
       );
@@ -1088,8 +1191,15 @@ class _Chat extends State<Chat> {
   static const _azulTexto = Color(0xFF1B4A8A);
   static const _bordeChat = Color(0xFF9DB7D5);
 
-  void llamarA(bool video) =>
-      contacto['status'] == 'offline' ? aviso(context, 'No está conectado.') : llamar(otro, '${contacto['display_name']}', video);
+  void llamarA(bool video) {
+    if (grabando) {
+      aviso(context, 'Envía o cancela la nota de voz antes de llamar.');
+    } else if (contacto['status'] == 'offline') {
+      aviso(context, 'No está conectado.');
+    } else {
+      llamar(otro, '${contacto['display_name']}', video);
+    }
+  }
 
   double get _alto => MediaQuery.of(context).size.height;
 
@@ -1137,7 +1247,7 @@ class _Chat extends State<Chat> {
         height: _alto * (0.1745 - 0.110),
         child: Row(children: [
           botonSuperior('assets/imagenes/invitar.png', 'Invitar', pronto),
-          botonSuperior('assets/imagenes/enviar_archivos.png', 'Enviar archivos', subiendo ? null : menuAdjuntar),
+          botonSuperior('assets/imagenes/enviar_archivos.png', 'Enviar archivos', (subiendo || grabando) ? null : menuAdjuntar),
           botonSuperior('assets/imagenes/camara_web.png', 'Videollamada', () => llamarA(true)),
           botonSuperior('assets/imagenes/llamar.png', 'Llamar', () => llamarA(false)),
         ]),
@@ -1164,14 +1274,49 @@ class _Chat extends State<Chat> {
   Widget filaHerramientas() => SizedBox(
         height: 34,
         child: Row(children: [
-          iconoHerramienta('assets/imagenes/icono_emoji.png', 'Emoticonos', () => setState(() => emojis = !emojis), flecha: true),
+          iconoHerramienta('assets/imagenes/icono_emoji.png', 'Emoticonos', () {
+            if (!grabando) setState(() => emojis = !emojis);
+          }, flecha: true),
           iconoHerramienta('assets/imagenes/icono_guino.png', 'Guiño', pronto),
           iconoHerramienta('assets/imagenes/icono_zumbido.png', 'Zumbido', zumbar),
-          iconoHerramienta('assets/imagenes/icono_voz.png', 'Clip de voz', pronto),
+          iconoHerramienta('assets/imagenes/icono_voz.png', 'Clip de voz', iniciarGrabacion),
           iconoHerramienta('assets/imagenes/icono_fuente.png', 'Fuente y estilo de texto', pronto),
           iconoHerramienta('assets/imagenes/icono_pincel.png', 'Escritura a mano', pronto),
         ]),
       );
+
+  Widget panelGrabacion() {
+    final min = (segundosGrab ~/ 60).toString().padLeft(2, '0');
+    final seg = (segundosGrab % 60).toString().padLeft(2, '0');
+    const rojo = Color(0xFFD9382C);
+    return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Expanded(
+        child: Container(
+          height: 64,
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          decoration: BoxDecoration(color: Colors.white, border: Border.all(color: _bordeChat), borderRadius: BorderRadius.circular(3)),
+          child: Row(children: [
+            Icon(Icons.circle, size: 12, color: parpadeo ? rojo : const Color(0x40D9382C)),
+            const SizedBox(width: 6),
+            Text('$min:$seg', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w500)),
+            Expanded(
+              child: Align(
+                alignment: Alignment.centerRight,
+                child: TextButton.icon(
+                  style: TextButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 6), minimumSize: Size.zero, tapTargetSize: MaterialTapTargetSize.shrinkWrap),
+                  onPressed: enviando ? null : cancelarGrabacion,
+                  icon: const Icon(Icons.delete_outline, color: rojo, size: 20),
+                  label: const Text('Cancelar', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: rojo, fontSize: 13)),
+                ),
+              ),
+            ),
+          ]),
+        ),
+      ),
+      const SizedBox(width: 6),
+      botonEnviar(),
+    ]);
+  }
 
   Widget botonEnviar() {
     final activo = !subiendo;
@@ -1308,7 +1453,7 @@ class _Chat extends State<Chat> {
                           if (pend != null) vistaPrevia(),
                           if (emojis) panelEmojis(),
                           filaHerramientas(),
-                          entrada(),
+                          grabando ? panelGrabacion() : entrada(),
                         ]),
                       ),
                       Padding(
@@ -1331,6 +1476,118 @@ class _Chat extends State<Chat> {
           ]),
         ),
       ),
+    );
+  }
+}
+
+// ---------- Reproductor de notas de voz ----------
+_NotaVozState? _notaActiva;
+
+class NotaVoz extends StatefulWidget {
+  final Map f;
+  const NotaVoz(this.f, {super.key});
+  @override
+  State<NotaVoz> createState() => _NotaVozState();
+}
+
+class _NotaVozState extends State<NotaVoz> {
+  AudioPlayer? p;
+  final subs = <StreamSubscription>[];
+  bool sonando = false, cargando = false;
+  Duration dur = Duration.zero, pos = Duration.zero;
+  String? ruta;
+
+  void pausar() {
+    p?.pause();
+  }
+
+  Future<void> alternar() async {
+    if (cargando) return;
+    try {
+      if (sonando) {
+        await p?.pause();
+        return;
+      }
+      if (_notaActiva != null && _notaActiva != this) _notaActiva!.pausar();
+      if (p == null) {
+        setState(() => cargando = true);
+        final r = await bajar(widget.f);
+        if (!mounted) return;
+        final jug = AudioPlayer();
+        p = jug;
+        subs.add(jug.onPlayerStateChanged.listen((e) {
+          if (mounted) setState(() => sonando = e == PlayerState.playing);
+        }));
+        subs.add(jug.onDurationChanged.listen((d) {
+          if (mounted) setState(() => dur = d);
+        }));
+        subs.add(jug.onPositionChanged.listen((d) {
+          if (mounted) setState(() => pos = d);
+        }));
+        subs.add(jug.onPlayerComplete.listen((_) {
+          if (mounted) setState(() => pos = Duration.zero);
+        }));
+        ruta = r;
+        setState(() => cargando = false);
+      }
+      _notaActiva = this;
+      if (pos == Duration.zero) {
+        await p!.play(DeviceFileSource(ruta!));
+      } else {
+        await p!.resume();
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => cargando = false);
+        aviso(context, e);
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    for (final s in subs) {
+      s.cancel();
+    }
+    if (_notaActiva == this) _notaActiva = null;
+    p?.dispose();
+    super.dispose();
+  }
+
+  String mmss(Duration d) => '${d.inMinutes}:${(d.inSeconds % 60).toString().padLeft(2, '0')}';
+
+  @override
+  Widget build(BuildContext context) {
+    final total = dur.inMilliseconds;
+    final actual = pos.inMilliseconds.clamp(0, total > 0 ? total : 1).toDouble();
+    return Container(
+      width: 210,
+      padding: const EdgeInsets.fromLTRB(2, 2, 10, 2),
+      decoration: BoxDecoration(color: celeste, borderRadius: BorderRadius.circular(8)),
+      child: Row(children: [
+        cargando
+            ? const SizedBox(width: 40, height: 40, child: Padding(padding: EdgeInsets.all(10), child: CircularProgressIndicator(strokeWidth: 2)))
+            : IconButton(
+                visualDensity: VisualDensity.compact,
+                icon: Icon(sonando ? Icons.pause_circle_filled : Icons.play_circle_filled, color: azul, size: 32),
+                onPressed: alternar),
+        Expanded(
+          child: SliderTheme(
+            data: SliderTheme.of(context).copyWith(
+                trackHeight: 3,
+                thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6),
+                overlayShape: const RoundSliderOverlayShape(overlayRadius: 12)),
+            child: Slider(
+              min: 0,
+              max: total > 0 ? total.toDouble() : 1,
+              value: actual,
+              onChanged: (total > 0 && p != null) ? (v) => p!.seek(Duration(milliseconds: v.toInt())) : null,
+            ),
+          ),
+        ),
+        Text(total > 0 ? mmss((sonando || pos > Duration.zero) ? pos : dur) : tam(widget.f['size']),
+            style: const TextStyle(fontSize: 12, color: Colors.black54)),
+      ]),
     );
   }
 }
