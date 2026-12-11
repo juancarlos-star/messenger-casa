@@ -31,7 +31,7 @@ const fondoAero = BoxDecoration(
         end: Alignment.bottomCenter,
         colors: [Color(0xFFBFDDF6), Color(0xFFE6F2FC), Colors.white],
         stops: [0, .35, 1]));
-const emojisLista = ['😀', '😃', '😄', '😁', '😆', '😅', '😂', '🤣', '😊', '😇', '🙂', '😉', '😍', '😘', '😋', '😜', '🤗', '🤔', '😎', '😢', '😭', '😡', '😴', '🥳', '😱', '🙄', '👍', '👎', '👋', '🙏', '👏', '💪', '❤️', '💔', '🎉', '🎂', '🎁', '🌹', '☀️', '⭐'];
+const emojisLista = ['😀', '😃', '😄', '😁', '😆', '😅', '😂', '🤣', '😊', '😇', '🙂', '🙃', '😉', '😌', '😍', '🥰', '😘', '😗', '😙', '😚', '😋', '😛', '😝', '😜', '🤪', '🤨', '🧐', '🤓', '😎', '🤩', '🥳', '😏', '😒', '😞', '😔', '😟', '😕', '🙁', '😣', '😖', '😫', '😩', '🥺', '😢', '😭', '😤', '😠', '😡', '🤬', '🤯', '😳', '🥵', '🥶', '😱', '😨', '😰', '😥', '😓', '🤗', '🤔', '🤭', '🤫', '🤥', '😶', '😐', '😑', '😬', '🙄', '😯', '😦', '😧', '😮', '😲', '🥱', '😴', '🤤', '😪', '😵', '🤐', '🥴', '🤢', '🤮', '🤧', '😷', '🤒', '🤕', '🤑', '🤠', '😈', '👿', '👹', '👺', '🤡', '💩', '👻', '💀', '👽', '🤖', '🎃', '😺', '😸', '😹', '😻', '😼', '🙈', '🙉', '🙊', '👶', '👦', '👧', '👨', '👩', '👍', '👎', '👌', '✌️', '🤞', '🤟', '🤘', '🤙', '👈', '👉', '👆', '👇', '☝️', '✋', '🤚', '🖐️', '👋', '🤝', '👏', '🙌', '👐', '🙏', '💪', '✍️', '💅', '🤳', '👀', '👂', '👃', '👄', '🧠', '🦷', '❤️', '🧡', '💛', '💚', '💙', '💜', '🖤', '🤍', '💔', '❣️', '💕', '💞', '💓', '💗', '💖', '💘', '💝', '💯', '💢', '💥', '💫', '💦', '💤', '🔥', '🐶', '🐱', '🐭', '🐹', '🐰', '🦊', '🐻', '🐼', '🐨', '🐯', '🦁', '🐮', '🐷', '🐸', '🐵', '🐔', '🐧', '🐦', '🐤', '🦆', '🦉', '🐴', '🦄', '🐝', '🐛', '🦋', '🐌', '🐞', '🐜', '🐢', '🐍', '🐙', '🐠', '🐟', '🐬', '🐳', '🦈', '🐊', '🐘', '🦒', '🌹', '🌸', '🌼', '🌻', '🌷', '🌴', '🌵', '🍀', '☀️', '🌙', '⭐', '🌟', '⚡', '☁️', '🌈', '❄️', '🍎', '🍌', '🍉', '🍓', '🍒', '🍍', '🥑', '🍅', '🍔', '🍟', '🍕', '🌭', '🌮', '🍗', '🥩', '🍝', '🍦', '🍩', '🍪', '🎂', '🍫', '🍭', '☕', '🍺', '🎉', '🎁', '🎈', '🎵', '🎶', '🎮', '⚽', '🏀', '🚗', '✈️', '🏠', '📱', '💻', '📷', '🎧', '💡', '💰', '🎓', '🏆', '⏰', '🔔', '🔑', '✅', '❌', '⚠️', '❓', '❗', '➕', '➖', '✔️', '➡️', '🔙', '🎤', '🎬', '📞', '📅', '🌍', '🇻🇪', '🇪🇸', '🕐'];
 
 String token = '', yo = '', miNombre = '', miEstado = 'available';
 int miAvatar = 0;
@@ -1031,8 +1031,10 @@ class _Chat extends State<Chat> {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('${mio ? miNombre : contacto['display_name']} dice:  ($hora)${mio && m['read_at'] != null ? '  ✓ leído' : ''}',
-            style: const TextStyle(color: Colors.grey, fontSize: 12)),
+        Text.rich(TextSpan(style: const TextStyle(color: Colors.grey, fontSize: 12), children: [
+          TextSpan(text: mio ? miNombre : '${contacto['display_name']}', style: const TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF444444))),
+          TextSpan(text: ' dice:  ($hora)${mio && m['read_at'] != null ? '  ✓ leído' : ''}'),
+        ])),
         Padding(padding: const EdgeInsets.only(left: 12), child: cuerpo(m, mio)),
       ]),
     );
@@ -1071,7 +1073,7 @@ class _Chat extends State<Chat> {
         height: 150,
         margin: const EdgeInsets.fromLTRB(8, 0, 8, 6),
         decoration: BoxDecoration(color: Colors.white, border: Border.all(color: borde), borderRadius: BorderRadius.circular(6)),
-        child: GridView.count(crossAxisCount: 8, children: [
+        child: GridView.count(crossAxisCount: 8, padding: EdgeInsets.zero, children: [
           for (final e in emojisLista)
             InkWell(
               onTap: () {
@@ -1141,27 +1143,35 @@ class _Chat extends State<Chat> {
         ]),
       );
 
-  Widget filaHerramientas() => SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Row(children: [
-        InkWell(
-          onTap: () => setState(() => emojis = !emojis),
-          child: const Padding(
-            padding: EdgeInsets.fromLTRB(4, 6, 8, 6),
-            child: Row(children: [Icon(Icons.emoji_emotions, color: Colors.amber, size: 24), Icon(Icons.arrow_drop_down, size: 18, color: Colors.black54)]),
+  Widget iconoHerramienta(String imagen, String ayuda, VoidCallback accion, {bool flecha = false}) => Expanded(
+        child: Tooltip(
+          message: ayuda,
+          child: InkWell(
+            onTap: accion,
+            child: Center(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  Image.asset(imagen, width: 26, height: 26),
+                  if (flecha) const Icon(Icons.arrow_drop_down, size: 16, color: Colors.black54),
+                ]),
+              ),
+            ),
           ),
         ),
-        InkWell(
-          onTap: zumbar,
-          child: const Padding(
-            padding: EdgeInsets.all(6),
-            child: Row(children: [Text('🫨', style: TextStyle(fontSize: 22)), SizedBox(width: 4), Text('Zumbido', style: TextStyle(fontSize: 15))]),
-          ),
-        ),
-        IconButton(tooltip: 'Guiños', icon: const Icon(Icons.auto_awesome, size: 22), onPressed: pronto),
-        IconButton(tooltip: 'Fuente', icon: const Icon(Icons.text_format, size: 24), onPressed: pronto),
-        IconButton(tooltip: 'Clip de voz', icon: const Icon(Icons.mic, size: 22), onPressed: pronto),
-      ]));
+      );
+
+  Widget filaHerramientas() => SizedBox(
+        height: 34,
+        child: Row(children: [
+          iconoHerramienta('assets/imagenes/icono_emoji.png', 'Emoticonos', () => setState(() => emojis = !emojis), flecha: true),
+          iconoHerramienta('assets/imagenes/icono_guino.png', 'Guiño', pronto),
+          iconoHerramienta('assets/imagenes/icono_zumbido.png', 'Zumbido', zumbar),
+          iconoHerramienta('assets/imagenes/icono_voz.png', 'Clip de voz', pronto),
+          iconoHerramienta('assets/imagenes/icono_fuente.png', 'Fuente y estilo de texto', pronto),
+          iconoHerramienta('assets/imagenes/icono_pincel.png', 'Escritura a mano', pronto),
+        ]),
+      );
 
   Widget botonEnviar() {
     final activo = !subiendo;
