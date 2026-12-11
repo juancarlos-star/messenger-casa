@@ -831,17 +831,24 @@ class _Chat extends State<Chat> {
   final _guinosVistos = <String>{};
   bool _guinosListo = false;
 
-  Future<void> reproducirGuino(Guino g) async {
+  bool _guinoIniciado = false;
+
+  void reproducirGuino(Guino g) {
     final serie = ++_serieGuino;
     guinoTimer?.cancel();
-    final img = AssetImage(g.animacion);
-    try {
-      await img.evict(); // para que la animación empiece siempre desde el primer fotograma
-      if (!mounted || serie != _serieGuino) return;
-      await precacheImage(img, context);
-    } catch (_) {}
-    if (!mounted || serie != _serieGuino) return;
+    detenerSonidoGuino();
+    _guinoIniciado = false;
     setState(() => guinoActivo = g);
+    // Si por algo la animación no llega a arrancar, el sonido y el cierre se activan igualmente
+    guinoTimer = Timer(const Duration(seconds: 2), () => iniciarGuino(serie));
+  }
+
+  // Empieza el sonido y programa el cierre cuando ya se ve el primer fotograma
+  void iniciarGuino(int serie) {
+    final g = guinoActivo;
+    if (!mounted || g == null || serie != _serieGuino || _guinoIniciado) return;
+    _guinoIniciado = true;
+    guinoTimer?.cancel();
     sonarGuino(g);
     guinoTimer = Timer(Duration(milliseconds: g.ms), () {
       if (mounted && serie == _serieGuino) cerrarGuino();
@@ -850,10 +857,8 @@ class _Chat extends State<Chat> {
 
   void cerrarGuino() {
     guinoTimer?.cancel();
-    final g = guinoActivo;
     detenerSonidoGuino();
     if (mounted) setState(() => guinoActivo = null);
-    if (g != null) unawaited(AssetImage(g.animacion).evict());
   }
 
   Future<void> elegirGuino() async {
@@ -1622,7 +1627,8 @@ class _Chat extends State<Chat> {
               ),
             ),
           ]),
-          if (guinoActivo != null) Positioned.fill(child: GuinoVista(guinoActivo!, _serieGuino, cerrarGuino)),
+          if (guinoActivo != null)
+            Positioned.fill(child: GuinoVista(guinoActivo!, () => iniciarGuino(_serieGuino), cerrarGuino, key: ValueKey(_serieGuino))),
           ]),
         ),
       ),
