@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dibujo.dart';
+import 'fuentes.dart';
 import 'llamada.dart';
 import 'push.dart';
 import 'wlm.dart';
@@ -783,7 +784,7 @@ class _Chat extends State<Chat> {
   final texto = TextEditingController();
   late Map contacto = widget.contacto;
   List mensajes = [];
-  bool escribiendo = false, enviando = false, subiendo = false, emojis = false;
+  bool escribiendo = false, enviando = false, subiendo = false, emojis = false, fuentes = false;
   Map? pend; // archivo elegido, pendiente de enviar
   Timer? apagar;
   DateTime ultimoAviso = DateTime(2000);
@@ -858,6 +859,9 @@ class _Chat extends State<Chat> {
       }
     });
     alVolver = AppLifecycleListener(onResume: cargar);
+    EstiloTexto.cargar().then((_) {
+      if (mounted) setState(() {});
+    });
     cargar();
   }
 
@@ -1106,7 +1110,7 @@ class _Chat extends State<Chat> {
 
   Widget cuerpo(Map m, bool mio) {
     final color = mio ? Colors.black : azul;
-    final estilo = TextStyle(fontSize: 16, color: color);
+    final estilo = EstiloTexto.aplicar(TextStyle(fontSize: 16, color: color));
     final f = m['file'];
     final t = '${m['text'] ?? ''}';
     if (f == null) return SelectableText(t, style: estilo);
@@ -1289,12 +1293,22 @@ class _Chat extends State<Chat> {
         height: 34,
         child: Row(children: [
           iconoHerramienta('assets/imagenes/icono_emoji.png', 'Emoticonos', () {
-            if (!grabando) setState(() => emojis = !emojis);
+            if (!grabando) {
+              setState(() {
+                emojis = !emojis;
+                fuentes = false;
+              });
+            }
           }, flecha: true),
           iconoHerramienta('assets/imagenes/icono_guino.png', 'Guiño', pronto),
           iconoHerramienta('assets/imagenes/icono_zumbido.png', 'Zumbido', zumbar),
           iconoHerramienta('assets/imagenes/icono_voz.png', 'Clip de voz', iniciarGrabacion),
-          iconoHerramienta('assets/imagenes/icono_fuente.png', 'Fuente y estilo de texto', pronto),
+          iconoHerramienta('assets/imagenes/icono_fuente.png', 'Fuente y estilo de texto', () {
+            setState(() {
+              fuentes = !fuentes;
+              emojis = false;
+            });
+          }),
           iconoHerramienta('assets/imagenes/icono_pincel.png', 'Escritura a mano', abrirDibujo),
         ]),
       );
@@ -1368,7 +1382,7 @@ class _Chat extends State<Chat> {
             maxLines: null,
             expands: true,
             textAlignVertical: TextAlignVertical.top,
-            style: const TextStyle(fontSize: 16),
+            style: EstiloTexto.aplicar(const TextStyle(fontSize: 16, color: Colors.black)),
             decoration: InputDecoration(
               filled: true,
               fillColor: Colors.white,
@@ -1466,6 +1480,7 @@ class _Chat extends State<Chat> {
                           if (subiendo) const LinearProgressIndicator(),
                           if (pend != null) vistaPrevia(),
                           if (emojis) panelEmojis(),
+                          if (fuentes) PanelFuentes(alCambiar: () => setState(() {})),
                           filaHerramientas(),
                           grabando ? panelGrabacion() : entrada(),
                         ]),
