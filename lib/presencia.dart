@@ -1,14 +1,15 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'llamada.dart';
 import 'main.dart';
 import 'wlm.dart';
 
 /// true mientras este teléfono tiene conexión con el servidor.
 final hayConexion = ValueNotifier<bool>(true);
 
-/// Tiempo sin escribir para pasar a "descanso".
-const esperaDescanso = Duration(minutes: 3);
+/// Tiempo sin tocar la pantalla para pasar a "Ausente".
+const esperaDescanso = Duration(minutes: 2);
 
 Timer? _reloj;
 bool _autoAusente = false; // el "Ausente" lo puso la app, no la persona
@@ -38,6 +39,12 @@ Future<void> olvidarAutoAusente() async {
   await _marcar(false);
 }
 
+/// La app deja de verse (otra app, pantalla apagada...): pasa a Ausente al momento.
+Future<void> alSegundoPlano() async {
+  _reloj?.cancel();
+  await _descansar();
+}
+
 void detenerPresencia() {
   _reloj?.cancel();
   olvidarAutoAusente();
@@ -57,6 +64,12 @@ Future<void> _poner(String estado) async {
 
 Future<void> _descansar() async {
   if (token.isEmpty) return;
+  // En una llamada la pantalla no se toca, pero la persona está ahí
+  if (enLlamada && (WidgetsBinding.instance.lifecycleState == null || WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed)) {
+    _reloj?.cancel();
+    _reloj = Timer(esperaDescanso, _descansar);
+    return;
+  }
   try {
     final me = await api('GET', 'me');
     // Ocupado o Invisible no se tocan

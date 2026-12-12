@@ -67,6 +67,10 @@ Future<void> detenerSonidoGuino() async {
   p.dispose().catchError((_) {});
 }
 
+// Posición real del audio (en ms). La animación se engancha a ella para ir a la vez que el sonido.
+final _posGuino = StreamController<int>.broadcast();
+Stream<int> get posicionGuino => _posGuino.stream;
+
 Future<void> sonarGuino(Guino g) async {
   await detenerSonidoGuino();
   final p = AudioPlayer();
@@ -75,8 +79,15 @@ Future<void> sonarGuino(Guino g) async {
     if (identical(_sonidoGuino, p)) _sonidoGuino = null;
     p.dispose().catchError((_) {});
   });
+  p.onPositionChanged.listen((d) {
+    if (identical(_sonidoGuino, p)) _posGuino.add(d.inMilliseconds);
+  });
   try {
-    await p.play(AssetSource(g.sonido));
+    // Primero se prepara el sonido (esto es lo que tardaba) y solo entonces arranca
+    await p.setSource(AssetSource(g.sonido));
+    if (!identical(_sonidoGuino, p)) return;
+    await p.resume();
+    if (identical(_sonidoGuino, p)) _posGuino.add(0);
   } catch (_) {}
 }
 
@@ -154,12 +165,16 @@ class _GuinoVistaState extends State<GuinoVista> with SingleTickerProviderStateM
   final _listas = <int, ui.Image>{};
   final _pedidas = <int>{};
   int _mostrado = -1;
-  bool _vivo = true;
+  bool _vivo = true, _listo = false;
+  int _ajuste = 0, _ultimoMs = 0;
+  int? _pendiente;
+  StreamSubscription<int>? _subAudio;
 
   @override
   void initState() {
     super.initState();
     _reloj = createTicker(_paso);
+    _subAudio = posicionGuino.listen(_audio);
     _cargar();
   }
 
@@ -180,8 +195,10 @@ class _GuinoVistaState extends State<GuinoVista> with SingleTickerProviderStateM
       await _decodificar(0);
       if (!_vivo || !_listas.containsKey(0)) return;
       setState(() => _mostrado = 0);
-      widget.alListo();
-      _reloj.start();
+      _listo = true;
+      widget.alListo(); // aquí empieza a prepararse el sonido; la animación espera a que suene
+      final pend = _pendiente;
+      if (pend != null) _audio(pend);
     } catch (_) {}
   }
 
@@ -200,8 +217,25 @@ class _GuinoVistaState extends State<GuinoVista> with SingleTickerProviderStateM
     _pedidas.remove(i);
   }
 
+  // El audio manda: la animación arranca cuando suena y se corrige si se desfasa
+  void _audio(int pos) {
+    if (!_vivo) return;
+    if (!_listo) {
+      _pendiente = pos;
+      return;
+    }
+    if (!_reloj.isActive) {
+      _ajuste = pos;
+      _reloj.start();
+      return;
+    }
+    final dif = pos - (_ultimoMs + _ajuste);
+    if (dif.abs() > 120) _ajuste += dif;
+  }
+
   void _paso(Duration t) {
-    final ms = t.inMilliseconds;
+    _ultimoMs = t.inMilliseconds;
+    final ms = _ultimoMs + _ajuste;
     var objetivo = 0;
     for (var i = 0; i < _inicio.length; i++) {
       if (_inicio[i] <= ms) {
@@ -241,6 +275,7 @@ class _GuinoVistaState extends State<GuinoVista> with SingleTickerProviderStateM
   @override
   void dispose() {
     _vivo = false;
+    _subAudio?.cancel();
     _reloj.dispose();
     final todas = _listas.values.toList();
     _listas.clear();

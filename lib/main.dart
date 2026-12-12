@@ -157,23 +157,32 @@ void sonar(String n) {
 
 // El zumbido se deja cargado para que suene al instante
 final zumbador = AudioPlayer();
-Future<void> arranqueZumbido = Future.value();
+Future<int> arranqueZumbido = Future.value(0); // ms que ya lleva sonando cuando empieza
 
 Future<void> prepararZumbido() async {
   try {
-    await zumbador.setPlayerMode(PlayerMode.lowLatency);
     await zumbador.setReleaseMode(ReleaseMode.stop);
     await zumbador.setSource(AssetSource('sonidos/zumbido.mp3'));
   } catch (_) {}
 }
 
-// Termina cuando el sonido ya ha empezado: entonces tiembla la ventana
-Future<void> sonarZumbido() => arranqueZumbido = () async {
+// Termina cuando el sonido ya suena de verdad (no solo cuando se le ha dado la orden):
+// devuelve los ms que lleva sonando, para que el temblor vaya a la par.
+Future<int> sonarZumbido() => arranqueZumbido = () async {
+      StreamSubscription? sub;
       try {
         await zumbador.stop();
+        final primero = Completer<int>();
+        sub = zumbador.onPositionChanged.listen((d) {
+          if (!primero.isCompleted) primero.complete(d.inMilliseconds);
+        });
         await zumbador.resume();
-        await Future.delayed(const Duration(milliseconds: 40));
-      } catch (_) {}
+        return await primero.future.timeout(const Duration(milliseconds: 800), onTimeout: () => 0);
+      } catch (_) {
+        return 0;
+      } finally {
+        sub?.cancel();
+      }
     }();
 
 Future<void> main() async {
@@ -194,8 +203,13 @@ Future<void> main() async {
   ciclo = AppLifecycleListener(onShow: () {
     if (!enSelector) {
       sonar('abrir');
-      actividad();
+      actividad(); // vuelve a Disponible si estaba en Ausente automático
+      // Si Android cortó la conexión mientras estaba en segundo plano, se reconecta ya
+      if (token.isNotEmpty && !hayConexion.value) conectar();
     }
+  }, onHide: () {
+    // Segundo plano: Ausente al momento (salvo al elegir foto/archivo o durante una llamada)
+    if (!enSelector && !enLlamada) alSegundoPlano();
   });
   sonar('abrir');
   escucharLlamadas();
@@ -204,6 +218,8 @@ Future<void> main() async {
     title: 'Messenger',
     debugShowCheckedModeBanner: false,
     theme: ThemeData(colorSchemeSeed: azul, scaffoldBackgroundColor: Colors.white),
+    // Cualquier toque en la pantalla cuenta como actividad (reinicia los 2 minutos)
+    builder: (c, hijo) => Listener(behavior: HitTestBehavior.translucent, onPointerDown: (_) => actividad(), child: hijo),
     home: token.isEmpty ? const Entrar() : const Contactos(),
   ));
 }
@@ -850,7 +866,7 @@ class _Chat extends State<Chat> {
     _guinoIniciado = true;
     guinoTimer?.cancel();
     sonarGuino(g);
-    guinoTimer = Timer(Duration(milliseconds: g.ms), () {
+    guinoTimer = Timer(Duration(milliseconds: g.ms + 800), () {
       if (mounted && serie == _serieGuino) cerrarGuino();
     });
   }
@@ -918,9 +934,9 @@ class _Chat extends State<Chat> {
   }
 
   // La ventana tiembla unos instantes (zumbido)
-  void temblar() {
+  void temblar([int desdeMs = 0]) {
     temblor?.cancel();
-    var n = 0;
+    var n = desdeMs ~/ 40;
     temblor = Timer.periodic(const Duration(milliseconds: 40), (t) {
       n++;
       if (n > 20 || !mounted) {
@@ -940,13 +956,13 @@ class _Chat extends State<Chat> {
     ultimoZumbido = DateTime.now();
     actividad();
     canal?.sink.add(jsonEncode({'type': 'buzz', 'to': otro}));
-    sonarZumbido().then((_) => temblar());
+    sonarZumbido().then((ms) => temblar(ms));
     anotar('Has enviado un zumbido.');
   }
 
   void recibirZumbido() {
-    arranqueZumbido.then((_) {
-      if (mounted) temblar();
+    arranqueZumbido.then((ms) {
+      if (mounted) temblar(ms);
     });
     anotar('${contacto['display_name']} te ha enviado un zumbido.');
   }
