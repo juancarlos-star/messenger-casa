@@ -73,12 +73,23 @@ jobs:
           import android.os.Build
           import android.os.Bundle
           import io.flutter.embedding.android.FlutterActivity
+          import io.flutter.embedding.engine.FlutterEngine
+          import io.flutter.plugin.common.MethodChannel
 
           class MainActivity : FlutterActivity() {
               override fun onCreate(savedInstanceState: Bundle?) {
                   super.onCreate(savedInstanceState)
                   canal("mensajes", "Mensajes", R.raw.mensaje)
                   canal("zumbidos", "Zumbidos", R.raw.zumbido)
+              }
+
+              override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+                  super.configureFlutterEngine(flutterEngine)
+                  MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "msn/apps").setMethodCallHandler { llamada, res ->
+                      val i = packageManager.getLaunchIntentForPackage(llamada.arguments as String)
+                      if (i != null) startActivity(i)
+                      res.success(i != null)
+                  }
               }
 
               private fun canal(id: String, nombre: String, sonido: Int) {
@@ -96,6 +107,13 @@ jobs:
           s = open(m).read()
           s = s.replace('<application', '<uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>\n    <application', 1)
           s = s.replace('</application>', '    <meta-data android:name="com.google.firebase.messaging.default_notification_channel_id" android:value="mensajes"/>\n    </application>')
+          apps = ['com.whatsapp', 'com.whatsapp.w4b', 'com.facebook.katana', 'com.facebook.lite', 'com.facebook.orca',
+                  'com.facebook.mlite', 'com.google.android.youtube', 'com.openai.chatgpt', 'com.twitter.android', 'com.anthropic.claude']
+          q = ''.join(f'<package android:name="{a}"/>' for a in apps)
+          if '<queries>' in s:
+              s = s.replace('<queries>', '<queries>' + q, 1)
+          else:
+              s = s.replace('<application', f'<queries>{q}</queries><application', 1)
           open(m, 'w').write(s)
 
           if not os.path.exists('google-services.json'):
