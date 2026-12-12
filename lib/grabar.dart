@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'dart:io';
+import 'package:flutter/material.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
@@ -51,8 +53,10 @@ Future<void> subirPendientes() async {
   if (_subiendo) return;
   _subiendo = true;
   try {
-    final lista = (await _carpeta('pendientes')).listSync().whereType<File>().toList();
-    for (final a in lista) {
+    while (true) {
+      final lista = (await _carpeta('pendientes')).listSync().whereType<File>().toList();
+      if (lista.isEmpty) break;
+      final a = lista.first;
       final nombre = a.path.split('/').last;
       final total = await a.length();
       var pos = (await api('GET', 'grabaciones/$nombre'))['size'] as int;
@@ -60,7 +64,7 @@ Future<void> subirPendientes() async {
       try {
         while (pos >= 0 && pos < total) {
           await r.setPosition(pos);
-          final trozo = await r.read(4 * 1024 * 1024);
+          final trozo = await r.read(1024 * 1024);
           final fin = pos + trozo.length >= total;
           final res = await http.post(Uri.parse('https://$host/api/grabaciones/$nombre?offset=$pos${fin ? '&fin=1' : ''}'),
               headers: {'Authorization': 'Bearer $token', 'Content-Type': 'application/octet-stream'}, body: trozo);
@@ -73,8 +77,74 @@ Future<void> subirPendientes() async {
       await a.delete();
     }
   } catch (_) {
-    // Sin conexión: se reintenta al abrir la app o en la próxima llamada
+    // Falló la conexión: reintenta solo en 15 segundos
+    Timer(const Duration(seconds: 15), subirPendientes);
   } finally {
     _subiendo = false;
   }
+}
+
+void abrirGrabaciones(BuildContext c, bool video) {
+  subirPendientes();
+  Navigator.push(c, MaterialPageRoute(builder: (_) => Grabaciones(video)));
+}
+
+class Grabaciones extends StatefulWidget {
+  final bool video;
+  const Grabaciones(this.video, {super.key});
+  @override
+  State<Grabaciones> createState() => _Grabaciones();
+}
+
+class _Grabaciones extends State<Grabaciones> {
+  List lista = [];
+  int pendientes = 0;
+  String estado = 'Cargando...';
+  Timer? reloj;
+
+  @override
+  void initState() {
+    super.initState();
+    cargar();
+    reloj = Timer.periodic(const Duration(seconds: 10), (_) => cargar());
+  }
+
+  @override
+  void dispose() {
+    reloj?.cancel();
+    super.dispose();
+  }
+
+  Future<void> cargar() async {
+    try {
+      final todo = await api('GET', 'grabaciones') as List;
+      final p = (await _carpeta('pendientes')).listSync().length;
+      lista = todo.where((n) => '$n'.contains(widget.video ? '-video' : '-voz')).toList();
+      pendientes = p;
+      estado = lista.isEmpty ? 'Todavía no hay grabaciones' : '';
+    } catch (e) {
+      estado = 'No se pudo cargar: $e';
+    }
+    if (mounted) setState(() {});
+  }
+
+  // 20261212-145944 -> 12/12/2026 14:59
+  String fecha(String n) =>
+      '${n.substring(6, 8)}/${n.substring(4, 6)}/${n.substring(0, 4)}  ${n.substring(9, 11)}:${n.substring(11, 13)}';
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(title: Text(widget.video ? 'Videollamadas' : 'Llamadas')),
+        body: ListView(children: [
+          if (pendientes > 0) const ListTile(leading: CircularProgressIndicator(), title: Text('Subiendo grabación al NAS...')),
+          if (estado.isNotEmpty) ListTile(title: Text(estado)),
+          for (final n in lista.cast<String>())
+            ListTile(
+              leading: Icon(widget.video ? Icons.videocam : Icons.graphic_eq),
+              title: Text(fecha(n)),
+              trailing: const Icon(Icons.play_arrow),
+              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => VisorVideo({'url': '/api/grabaciones/ver/$n'}))),
+            ),
+        ]),
+      );
 }

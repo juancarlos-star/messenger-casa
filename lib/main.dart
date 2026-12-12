@@ -792,6 +792,11 @@ class _Contactos extends State<Contactos> {
                               style: TextStyle(fontSize: 28 * k, color: const Color(0xFF0B2A47), fontWeight: sinLeer > 0 ? FontWeight.bold : FontWeight.normal)),
                         ]),
                       )),
+                      // Carpetas de grabaciones (solo en tu cuenta)
+                      if (yo.toLowerCase() == 'juan') ...[
+                        en(212, 232, 68, 68, boton('ic_carpeta_voz.png', () => abrirGrabaciones(context, false))),
+                        en(294, 232, 68, 68, boton('ic_carpeta_video.png', () => abrirGrabaciones(context, true))),
+                      ],
                       en(92, 323, 524, 53, TextField(
                         onChanged: (v) => setState(() => filtro = v),
                         textAlignVertical: TextAlignVertical.center,
