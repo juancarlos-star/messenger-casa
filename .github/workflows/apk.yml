@@ -1,5 +1,14 @@
 name: Crear APK
-on: [push, workflow_dispatch]
+on:
+  push:
+    paths-ignore:
+      - '**.webp'
+      - '**.md'
+  workflow_dispatch:
+# Si llegan varios cambios seguidos, solo se compila el último (el resto se cancela)
+concurrency:
+  group: apk
+  cancel-in-progress: true
 permissions:
   contents: write
 jobs:
@@ -7,6 +16,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Quitar los .webp antiguos de los guiños (ya no se usan)
+        run: rm -f assets/guinos/*.webp
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: '17' }
       - uses: subosito/flutter-action@v2
