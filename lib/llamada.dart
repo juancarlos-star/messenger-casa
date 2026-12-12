@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
+import 'grabar.dart';
 import 'main.dart';
 
 final nav = GlobalKey<NavigatorState>();
@@ -11,6 +12,7 @@ bool enLlamada = false;
 void senal(String para, Map datos) => canal?.sink.add(jsonEncode({'type': 'signal', 'to': para, 'data': datos}));
 
 void escucharLlamadas() {
+  if (yo.toLowerCase() == 'juan') subirPendientes();
   eventos.stream.listen((e) {
     if (e['type'] != 'signal') return;
     final d = e['data'] as Map;
@@ -50,6 +52,8 @@ class _Llamada extends State<Llamada> {
   Timer? timbre, limite;
   bool contestada = false, mudo = false, sinCamara = false, remotoListo = false, cerrada = false;
   String estado = '';
+  Grabacion? grabacion;
+  bool ocupadoGrab = false;
 
   @override
   void initState() {
@@ -141,10 +145,40 @@ class _Llamada extends State<Llamada> {
     conectarMedios();
   }
 
-  void colgar([bool avisar = true]) {
+  // Botón de grabar: empieza o detiene, sin avisar al otro
+  Future<void> grabar() async {
+    if (ocupadoGrab || cerrada) return;
+    ocupadoGrab = true;
+    final g = grabacion;
+    try {
+      if (g != null) {
+        grabacion = null;
+        await g.parar();
+      } else {
+        final nueva = grabacion = Grabacion();
+        final mias = medios?.getVideoTracks() ?? [];
+        final suyas = remoto.srcObject?.getVideoTracks() ?? [];
+        await nueva.empezar(mias.isEmpty ? null : mias.first, suyas.isEmpty ? null : suyas.first, widget.video);
+      }
+    } catch (e) {
+      await grabacion?.parar();
+      grabacion = null;
+      if (mounted) aviso(context, 'No se pudo grabar: $e');
+    }
+    ocupadoGrab = false;
+    if (mounted) setState(() {});
+  }
+
+  Future<void> colgar([bool avisar = true]) async {
     if (cerrada) return;
     cerrada = true;
     if (avisar) senal(widget.para, {'k': 'end'});
+    // Se cierra la grabación antes de soltar cámara y micrófono
+    while (ocupadoGrab) {
+      await Future.delayed(const Duration(milliseconds: 100));
+    }
+    await grabacion?.parar();
+    grabacion = null;
     if (mounted) Navigator.of(context).removeRoute(ModalRoute.of(context)!);
   }
 
@@ -203,6 +237,8 @@ class _Llamada extends State<Llamada> {
                     final v = medios?.getVideoTracks() ?? [];
                     if (v.isNotEmpty) Helper.switchCamera(v.first);
                   }),
+                if (!entrante && estado == 'Conectado' && puedeGrabar(widget.para))
+                  boton(grabacion != null ? Icons.stop : Icons.fiber_manual_record, grabacion != null ? Colors.red.shade900 : Colors.blueGrey, grabar),
                 boton(Icons.call_end, Colors.red, colgar),
               ]),
             ),
