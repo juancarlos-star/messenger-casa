@@ -187,6 +187,8 @@ Future<int> sonarZumbido() => arranqueZumbido = () async {
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // La app se queda siempre en vertical aunque se gire el teléfono
+  await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
   final p = await SharedPreferences.getInstance();
   token = p.getString('token') ?? '';
   yo = p.getString('yo') ?? '';
@@ -666,10 +668,10 @@ class _Contactos extends State<Contactos> {
     final apps = <(String, List<String>, String)>[
       ('whatsapp', ['com.whatsapp', 'com.whatsapp.w4b'], 'https://web.whatsapp.com'),
       ('facebook', ['com.facebook.katana', 'com.facebook.lite'], 'https://www.facebook.com'),
-      ('messenger', ['com.facebook.orca', 'com.facebook.mlite'], 'https://www.facebook.com/messages'),
+      ('instagram', ['com.instagram.android', 'com.instagram.lite'], 'https://www.instagram.com'),
       ('youtube', ['com.google.android.youtube'], 'https://www.youtube.com'),
       ('chatgpt', ['com.openai.chatgpt'], 'https://chatgpt.com'),
-      ('twitter', ['com.twitter.android'], 'https://x.com'),
+      ('gmail', ['com.google.android.gm'], 'https://mail.google.com'),
       ('claude', ['com.anthropic.claude'], 'https://claude.ai'),
     ];
     return SingleChildScrollView(
