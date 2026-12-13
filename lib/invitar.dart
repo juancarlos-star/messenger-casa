@@ -2,9 +2,6 @@ import 'package:flutter/material.dart';
 import 'main.dart';
 import 'presencia.dart';
 
-/// Personas invitadas a cada conversación (se conservan mientras la app está abierta).
-final invitadosChat = <String, List<Map>>{};
-
 /// Ventana "Invitar": cuadros con la foto de cada usuario. Devuelve el que se toque.
 /// [excluir] son los que ya están en la conversación (no se muestran).
 Future<Map?> elegirInvitado(BuildContext context, Set<String> excluir) =>

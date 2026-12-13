@@ -394,7 +394,7 @@ class Contactos extends StatefulWidget {
 }
 
 class _Contactos extends State<Contactos> {
-  List lista = [];
+  List lista = [], conversaciones = []; // conversaciones de grupo
   String miMensaje = '', filtro = '';
   final cerrados = <String>{};
   bool conectadosArriba = true; // false: primero los desconectados
@@ -404,7 +404,7 @@ class _Contactos extends State<Contactos> {
   void initState() {
     super.initState();
     sub = eventos.stream.listen((e) {
-      if (['message', 'read', 'presence', 'hello'].contains(e['type'])) cargar();
+      if (['message', 'read', 'presence', 'hello', 'group'].contains(e['type'])) cargar();
       if (e['type'] == 'hello') registrarPush(pedirPermiso: false); // reintenta al reconectar
     });
     cargar();
@@ -432,9 +432,14 @@ class _Contactos extends State<Contactos> {
     try {
       final me = await api('GET', 'me');
       final r = await api('GET', 'contacts');
+      List g = conversaciones;
+      try {
+        g = await api('GET', 'groups') as List;
+      } catch (_) {} // servidor sin actualizar
       if (mounted) {
         setState(() {
           lista = r;
+          conversaciones = g;
           miEstado = me['status'];
           miMensaje = me['status_text'] ?? '';
           miAvatar = me['avatar'] ?? 0;
@@ -547,10 +552,10 @@ class _Contactos extends State<Contactos> {
       if (mounted) aviso(context, e);
     }
   }
-  int get sinLeer => lista.fold<int>(0, (a, c) => a + ((c['unread'] ?? 0) as int));
+  int get sinLeer => [...lista, ...conversaciones].fold<int>(0, (a, c) => a + ((c['unread'] ?? 0) as int));
 
   Future<void> abrirSinLeer() async {
-    final c = lista.firstWhere((x) => ((x['unread'] ?? 0) as int) > 0, orElse: () => null);
+    final c = [...lista, ...conversaciones].firstWhere((x) => ((x['unread'] ?? 0) as int) > 0, orElse: () => null);
     if (c == null) return;
     await Navigator.push(context, MaterialPageRoute(builder: (_) => Chat(c)));
     cargar();
@@ -744,7 +749,7 @@ class _Contactos extends State<Contactos> {
       child: Padding(
         padding: const EdgeInsets.fromLTRB(18, 4, 4, 4),
         child: Row(children: [
-          IconoEstado(estado),
+          c['group'] == true ? Icon(Icons.groups, size: 22, color: off ? const Color(0xFF8A9BAA) : const Color(0xFF3DAA3A)) : IconoEstado(estado),
           const SizedBox(width: 8),
           Expanded(
             child: Text.rich(
@@ -770,6 +775,7 @@ class _Contactos extends State<Contactos> {
     final visibles = lista.where((c) => '${c['display_name']}'.toLowerCase().contains(filtro.toLowerCase())).toList();
     final conectados = visibles.where((c) => c['status'] != 'offline').toList();
     final desconectados = visibles.where((c) => c['status'] == 'offline').toList();
+    final grupos = conversaciones.where((c) => '${c['display_name']}'.toLowerCase().contains(filtro.toLowerCase())).toList();
     final mq = MediaQuery.of(context);
     const azulArriba = Color(0xFF3BB2EA), claroAbajo = Color(0xFFC0DDED);
     return AnnotatedRegion<SystemUiOverlayStyle>(
@@ -842,6 +848,7 @@ class _Contactos extends State<Contactos> {
                               padding: EdgeInsets.only(bottom: teclado > 0 ? teclado : 0),
                               physics: const AlwaysScrollableScrollPhysics(),
                               children: [
+                                if (grupos.isNotEmpty) grupo('grupos', 'Conversaciones de grupo', grupos),
                                 if (conectadosArriba) ...[
                                   grupo('on', 'Conectados', conectados),
                                   grupo('off', 'No conectados', desconectados),
@@ -891,7 +898,10 @@ class _Chat extends State<Chat> {
   StreamSubscription? sub;
   AppLifecycleListener? alVolver;
   String get otro => contacto['username'];
-  late final List<Map> invitados = invitadosChat.putIfAbsent(otro, () => <Map>[]);
+  bool get esGrupo => otro.startsWith('~');
+  // Las demás personas de la conversación de grupo
+  List<Map> get miembros => ((contacto['members'] ?? []) as List).cast<Map>();
+  String quienEscribe = '';
 
   // Solo cuenta como leído si la app está en pantalla
   bool get aLaVista {
@@ -949,32 +959,44 @@ class _Chat extends State<Chat> {
       return;
     }
     actividad();
-    final c = await elegirInvitado(context, {otro, ...invitados.map((x) => '${x['username']}')});
+    final excluir = esGrupo ? {for (final x in miembros) '${x['username']}'} : {otro};
+    final c = await elegirInvitado(context, excluir);
     if (c == null || !mounted) return;
     try {
-      // La persona invitada recibe el aviso en su chat contigo
-      await api('POST', 'messages/${c['username']}', {'text': '👥 Te invito a la conversación con ${contacto['display_name']}.'});
+      if (esGrupo) {
+        final g = await api('POST', 'groups/$otro/members', {'username': c['username']});
+        if (!mounted) return;
+        setState(() => contacto = Map<String, dynamic>.from(g));
+        cargar();
+      } else {
+        // Al invitar desde un chat de dos se abre la conversación de grupo
+        final g = await api('POST', 'groups', {'members': [otro, c['username']]});
+        if (!mounted) return;
+        Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => Chat(Map<String, dynamic>.from(g))));
+      }
     } catch (e) {
       if (mounted) aviso(context, e);
-      return;
     }
-    if (!mounted) return;
-    setState(() => invitados.add(c));
-    anotar('Has invitado a ${c['display_name']} a la conversación.');
   }
 
-  Future<void> quitarInvitado(Map c) async {
-    final si = await showDialog<bool>(
+  // Pulsación larga sobre una foto del grupo
+  Future<void> opcionesMiembro(Map c) async {
+    final creador = contacto['creator'] == yo;
+    final quien = await showDialog<String>(
       context: context,
-      builder: (d) => AlertDialog(
-        title: Text('¿Quitar a ${c['display_name']} de la ventana?'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('Cancelar')),
-          TextButton(onPressed: () => Navigator.pop(d, true), child: const Text('Quitar')),
-        ],
-      ),
+      builder: (d) => SimpleDialog(title: Text('${c['display_name']}'), children: [
+        if (creador) SimpleDialogOption(onPressed: () => Navigator.pop(d, '${c['username']}'), child: const Text('Quitar de la conversación')),
+        SimpleDialogOption(onPressed: () => Navigator.pop(d, yo), child: const Text('Salir yo de la conversación')),
+        SimpleDialogOption(onPressed: () => Navigator.pop(d), child: const Text('Cancelar')),
+      ]),
     );
-    if (si == true && mounted) setState(() => invitados.remove(c));
+    if (quien == null || !mounted) return;
+    try {
+      // Al salir, el aviso del servidor cierra esta ventana
+      await api('DELETE', 'groups/$otro/members/$quien');
+    } catch (e) {
+      if (mounted) aviso(context, e);
+    }
   }
 
   Future<void> elegirGuino() async {
@@ -1007,7 +1029,7 @@ class _Chat extends State<Chat> {
     final ahora = DateTime.now().millisecondsSinceEpoch;
     Guino? nuevo;
     for (final m in mensajes) {
-      if (m is! Map || m['from'] != otro || m['file'] != null) continue;
+      if (m is! Map || (esGrupo ? m['from'] == yo : m['from'] != otro) || m['file'] != null) continue;
       final g = guinoDeTexto('${m['text'] ?? ''}');
       if (g == null) continue;
       if (!_guinosVistos.add('${m['id'] ?? m['created_at']}')) continue;
@@ -1060,33 +1082,56 @@ class _Chat extends State<Chat> {
     anotar('Has enviado un zumbido.');
   }
 
-  void recibirZumbido() {
+  void recibirZumbido([Object? de]) {
     arranqueZumbido.then((ms) {
       if (mounted) temblar(ms);
     });
-    anotar('${contacto['display_name']} te ha enviado un zumbido.');
+    anotar('${de ?? contacto['display_name']} te ha enviado un zumbido.');
   }
 
   @override
   void initState() {
     super.initState();
     sub = eventos.stream.listen((e) {
-      if (e['type'] == 'typing' && e['from'] == otro) {
-        setState(() => escribiendo = true);
+      final grupoEv = e['group'];
+      // ¿Es de esta conversación? (en un chat de dos no se mezcla lo de los grupos)
+      bool deAqui() => esGrupo ? grupoEv == otro : grupoEv == null && e['from'] == otro;
+      if (e['type'] == 'typing' && deAqui()) {
+        setState(() {
+          escribiendo = true;
+          quienEscribe = '${e['from_name'] ?? contacto['display_name']}';
+        });
         apagar?.cancel();
         apagar = Timer(const Duration(seconds: 3), () {
           if (mounted) setState(() => escribiendo = false);
         });
-      } else if (e['type'] == 'presence' && e['user']['username'] == otro) {
-        setState(() => contacto = {...contacto, ...(e['user'] as Map)});
-      } else if (e['type'] == 'presence' && e['user']['username'] == yo) {
-        setState(() {});
-      } else if (e['type'] == 'presence' && invitados.any((x) => x['username'] == e['user']['username'])) {
-        final i = invitados.indexWhere((x) => x['username'] == e['user']['username']);
-        setState(() => invitados[i] = {...invitados[i], ...(e['user'] as Map)});
-      } else if (e['type'] == 'buzz' && (e['from'] == null || e['from'] == otro)) {
-        recibirZumbido();
-      } else if (e['type'] == 'hello' || e['type'] == 'read' || (e['type'] == 'message' && e['message']['from'] == otro)) {
+      } else if (e['type'] == 'presence') {
+        final u = e['user']['username'];
+        if (u == otro) {
+          setState(() => contacto = {...contacto, ...(e['user'] as Map)});
+        } else if (u == yo) {
+          setState(() {});
+        } else if (esGrupo && miembros.any((x) => x['username'] == u)) {
+          setState(() {
+            final l = [for (final x in miembros) x['username'] == u ? {...x, ...(e['user'] as Map)} : x];
+            contacto = {...contacto, 'members': l, 'status': l.any((x) => x['status'] != 'offline') ? 'available' : 'offline'};
+          });
+        }
+      } else if (e['type'] == 'group') {
+        if (e['id'] == otro) {
+          if (e['removed'] == true) {
+            Navigator.of(context).popUntil((r) => r.isFirst);
+          } else {
+            setState(() => contacto = Map<String, dynamic>.from(e['group']));
+          }
+        } else if (e['added_by'] != null) {
+          anotar('${e['added_by']} te ha añadido a un grupo. Lo tienes en la lista de contactos.');
+        }
+      } else if (e['type'] == 'buzz' && (deAqui() || (!esGrupo && e['from'] == null))) {
+        recibirZumbido(e['from_name']);
+      } else if (e['type'] == 'hello' || e['type'] == 'read') {
+        cargar();
+      } else if (e['type'] == 'message' && (esGrupo ? e['message']['group'] == otro : e['message']['group'] == null && e['message']['from'] == otro)) {
         cargar();
       }
     });
@@ -1388,6 +1433,7 @@ class _Chat extends State<Chat> {
         child: Center(child: Text('${m['text']}', style: const TextStyle(color: Color(0xFF6B6B6B), fontSize: 13, fontStyle: FontStyle.italic))),
       );
     }
+    if (m['type'] == 'system') return linea({'sistema': true, 'text': m['text']});
     final mio = m['from'] == yo;
     final h = DateTime.fromMillisecondsSinceEpoch(m['created_at']);
     final hora = '${h.day}/${h.month} ${h.hour}:${h.minute.toString().padLeft(2, '0')}';
@@ -1395,8 +1441,8 @@ class _Chat extends State<Chat> {
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text.rich(TextSpan(style: const TextStyle(color: Colors.grey, fontSize: 12), children: [
-          TextSpan(text: mio ? miNombre : '${contacto['display_name']}', style: const TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF444444))),
-          TextSpan(text: ' dice:  ($hora)${mio && m['read_at'] != null ? '  ✓ leído' : ''}'),
+          TextSpan(text: mio ? miNombre : '${m['from_name'] ?? contacto['display_name']}', style: const TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF444444))),
+          TextSpan(text: ' dice:  ($hora)${mio && !esGrupo && m['read_at'] != null ? '  ✓ leído' : ''}'),
         ])),
         Padding(padding: const EdgeInsets.only(left: 12), child: cuerpo(m, mio)),
       ]),
@@ -1453,7 +1499,9 @@ class _Chat extends State<Chat> {
   static const _bordeChat = Color(0xFF9DB7D5);
 
   void llamarA(bool video) {
-    if (contacto['blocked'] == true) {
+    if (esGrupo) {
+      pronto();
+    } else if (contacto['blocked'] == true) {
       aviso(context, 'Desbloquéalo para llamar.');
     } else if (grabando) {
       aviso(context, 'Envía o cancela la nota de voz antes de llamar.');
@@ -1474,6 +1522,7 @@ class _Chat extends State<Chat> {
       );
 
   Future<void> bloquear() async {
+    if (esGrupo) return pronto();
     final ya = contacto['blocked'] == true;
     final nombre = '${contacto['display_name']}';
     final si = await showDialog<bool>(
@@ -1662,6 +1711,9 @@ class _Chat extends State<Chat> {
     final off = contacto['status'] == 'offline';
     final estado = '${contacto['status']}';
     final nombre = '${contacto['display_name']}';
+    // En un grupo: la primera persona arriba y el resto debajo
+    final primero = esGrupo && miembros.isNotEmpty ? miembros.first : contacto;
+    final resto = esGrupo ? miembros.skip(1).toList() : <Map>[];
     final todos = <Map>[...mensajes.cast<Map>(), ...locales]..sort((a, b) => (a['created_at'] as int).compareTo(b['created_at'] as int));
     final campo = OutlineInputBorder(borderSide: BorderSide.none, borderRadius: BorderRadius.circular(4));
     // Alto de la fila de hora, wifi y notificaciones. Se mide aquí, fuera de SafeArea (dentro ya vale 0)
@@ -1690,7 +1742,7 @@ class _Chat extends State<Chat> {
                 ('ch_compartir', 'Enviar archivos', () { if (!subiendo && !grabando) menuAdjuntar(); }),
                 ('telefono', 'Llamada', () => llamarA(false)),
                 ('videos', 'Videollamada', () => llamarA(true)),
-                ('ch_juegos', 'Juegos', () => menuJuegos(context, otro)),
+                ('ch_juegos', 'Juegos', () { if (esGrupo) { pronto(); } else { menuJuegos(context, otro); } }),
                 ('ch_bloquear', 'Bloquear', bloquear),
               ];
               final herramientas = [
@@ -1734,7 +1786,7 @@ class _Chat extends State<Chat> {
                   width: 512 * s,
                   bottom: 318 * s,
                   child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                    if (off) Container(color: const Color(0xFFFFF8C6), padding: const EdgeInsets.all(4),
+                    if (off && !esGrupo) Container(color: const Color(0xFFFFF8C6), padding: const EdgeInsets.all(4),
                         child: Text('$nombre está desconectado. Verá tus mensajes cuando se conecte.', style: const TextStyle(fontSize: 12))),
                     Expanded(child: conversacion(todos)),
                   ]),
@@ -1746,7 +1798,7 @@ class _Chat extends State<Chat> {
                   width: 552 * s,
                   bottom: 318 * s,
                   child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                    if (escribiendo) Text('$nombre está escribiendo un mensaje...', style: const TextStyle(fontSize: 12, fontStyle: FontStyle.italic, color: Colors.black54)),
+                    if (escribiendo) Text('$quienEscribe está escribiendo un mensaje...', style: const TextStyle(fontSize: 12, fontStyle: FontStyle.italic, color: Colors.black54)),
                     if (subiendo) const LinearProgressIndicator(),
                     if (pend != null) vistaPrevia(),
                     if (emojis) panelEmojis(),
@@ -1774,18 +1826,20 @@ class _Chat extends State<Chat> {
                       )),
                 abajo(364, 40, 158, 52, botonEnviar()),
                 abajo(530, 40, 54, 52, icono('ch_buscar', 'Buscar', abrirBusqueda)),
-                arriba(602, 188, 108, 108, FittedBox(child: Avatar(otro, contacto['avatar'] ?? 0, 68, estado))),
+                arriba(602, 188, 108, 108, GestureDetector(
+                    onLongPress: esGrupo ? () => opcionesMiembro(primero) : null,
+                    child: FittedBox(child: Avatar('${primero['username']}', (primero['avatar'] ?? 0) as int, 68, '${primero['status']}')))),
                 abajo(602, 187, 108, 108, FittedBox(child: Avatar(yo, miAvatar, 68, miEstado))),
-                // Fotos de las personas invitadas, pegadas a la ventana (debajo de la del contacto)
-                for (var i = 0; i < invitados.length && i < ((caja.maxHeight / s) - 187 - 108 - 306 - 8) ~/ 118; i++)
+                // Fotos del resto del grupo, pegadas a la ventana (debajo de la del contacto)
+                for (var i = 0; i < resto.length && i < ((caja.maxHeight / s) - 187 - 108 - 306 - 8) ~/ 118; i++)
                   arriba(602, 306 + i * 118.0, 108, 112, GestureDetector(
-                    onLongPress: () => quitarInvitado(invitados[i]),
+                    onLongPress: () => opcionesMiembro(resto[i]),
                     child: Column(children: [
                       SizedBox(
                           width: 108 * s,
                           height: 78 * s,
-                          child: FittedBox(child: Avatar('${invitados[i]['username']}', (invitados[i]['avatar'] ?? 0) as int, 68, '${invitados[i]['status']}'))),
-                      Text('${invitados[i]['display_name']}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 10, color: Colors.black87)),
+                          child: FittedBox(child: Avatar('${resto[i]['username']}', (resto[i]['avatar'] ?? 0) as int, 68, '${resto[i]['status']}'))),
+                      Text('${resto[i]['display_name']}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 10, color: Colors.black87)),
                     ]),
                   )),
                 if (buscando) Positioned(left: 0, right: 0, top: 0, height: 172 * s, child: barraBusqueda()),
