@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'grabar.dart';
+import 'juegos.dart';
 import 'main.dart';
 
 final nav = GlobalKey<NavigatorState>();
@@ -17,6 +18,10 @@ void escucharLlamadas() {
     if (e['type'] != 'signal') return;
     final d = e['data'] as Map;
     if (d['k'] == 'ice') candidatos.add(d);
+    if (d['k'] == 'juego') {
+      invitacionJuego(e['from'], d);
+      return;
+    }
     if (d['k'] != 'offer') return;
     if (enLlamada) return senal(e['from'], {'k': 'end'});
     candidatos.clear();

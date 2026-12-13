@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dibujo.dart';
 import 'fuentes.dart';
 import 'guinos.dart';
+import 'juegos.dart';
 import 'grabar.dart';
 import 'llamada.dart';
 import 'presencia.dart';
@@ -1599,10 +1600,10 @@ class _Chat extends State<Chat> {
                   Positioned(left: x * s, bottom: b * s, width: w * s, height: h * s, child: c);
               final barra = [
                 ('ch_invitar', 'Invitar', pronto),
-                ('enviar_archivos', 'Enviar archivos', () { if (!subiendo && !grabando) menuAdjuntar(); }),
+                ('ch_compartir', 'Enviar archivos', () { if (!subiendo && !grabando) menuAdjuntar(); }),
                 ('telefono', 'Llamada', () => llamarA(false)),
                 ('videos', 'Videollamada', () => llamarA(true)),
-                ('ch_juegos', 'Juegos', pronto),
+                ('ch_juegos', 'Juegos', () => menuJuegos(context, otro)),
                 ('ch_bloquear', 'Bloquear', pronto),
               ];
               final herramientas = [
@@ -1622,7 +1623,7 @@ class _Chat extends State<Chat> {
                 ),
                 arriba(20, 18, 54, 58, estado == 'offline'
                     ? Image.asset('assets/imagenes/ch_off.png')
-                    : estado == 'available' ? Image.asset('assets/imagenes/ch_conectado.png') : IconoEstado(estado, tam: 54 * s)),
+                    : estado == 'available' ? Image.asset('assets/imagenes/ch_conectado.png') : estado == 'away' ? Image.asset('assets/imagenes/ch_ausente.png') : IconoEstado(estado, tam: 54 * s)),
                 arriba(86, 18, 650, 60, Align(
                   alignment: Alignment.centerLeft,
                   child: Text('$nombre ${contacto['status_text'] ?? ''}', maxLines: 1, overflow: TextOverflow.ellipsis,
