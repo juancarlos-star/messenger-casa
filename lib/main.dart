@@ -8,6 +8,7 @@ import 'invitar.dart';
 import 'juegos.dart';
 import 'grabar.dart';
 import 'llamada.dart';
+import 'llamada_grupo.dart';
 import 'presencia.dart';
 import 'push.dart';
 import 'wlm.dart';
@@ -218,6 +219,7 @@ Future<void> main() async {
   });
   sonar('abrir');
   escucharLlamadas();
+  escucharLlamadasGrupo();
   runApp(MaterialApp(
     navigatorKey: nav,
     title: 'Messenger',
@@ -385,6 +387,20 @@ class _Entrar extends State<Entrar> {
         ),
       );
 }
+
+Future<bool> confirmarSalida(BuildContext context, String nombre) async =>
+    await showDialog<bool>(
+      context: context,
+      builder: (d) => AlertDialog(
+        title: const Text('¿Salir del grupo?'),
+        content: Text('Dejarás de recibir los mensajes del grupo con $nombre.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('Cancelar')),
+          FilledButton(onPressed: () => Navigator.pop(d, true), child: const Text('Salir')),
+        ],
+      ),
+    ) ==
+    true;
 
 // ---------- Lista de contactos ----------
 class Contactos extends StatefulWidget {
@@ -736,12 +752,23 @@ class _Contactos extends State<Contactos> {
     ]);
   }
 
+  Future<void> salirDeGrupo(Map c) async {
+    if (!await confirmarSalida(context, '${c['display_name']}')) return;
+    try {
+      await api('DELETE', 'groups/${c['username']}/members/$yo');
+      await cargar();
+    } catch (e) {
+      if (mounted) aviso(context, e);
+    }
+  }
+
   Widget fila(Map c) {
     final estado = '${c['status']}';
     final off = estado == 'offline';
     final msg = '${c['status_text'] ?? ''}';
     final n = (c['unread'] ?? 0) as int;
     return InkWell(
+      onLongPress: c['group'] == true ? () => salirDeGrupo(c) : null,
       onTap: () async {
         await Navigator.push(context, MaterialPageRoute(builder: (_) => Chat(c)));
         cargar();
@@ -749,7 +776,7 @@ class _Contactos extends State<Contactos> {
       child: Padding(
         padding: const EdgeInsets.fromLTRB(18, 4, 4, 4),
         child: Row(children: [
-          c['group'] == true ? Icon(Icons.groups, size: 22, color: off ? const Color(0xFF8A9BAA) : const Color(0xFF3DAA3A)) : IconoEstado(estado),
+          c['group'] == true ? Image.asset('assets/imagenes/grupo.png', width: 26, height: 26) : IconoEstado(estado),
           const SizedBox(width: 8),
           Expanded(
             child: Text.rich(
@@ -974,6 +1001,16 @@ class _Chat extends State<Chat> {
         if (!mounted) return;
         Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => Chat(Map<String, dynamic>.from(g))));
       }
+    } catch (e) {
+      if (mounted) aviso(context, e);
+    }
+  }
+
+  Future<void> salirGrupo() async {
+    if (!await confirmarSalida(context, '${contacto['display_name']}')) return;
+    try {
+      await api('DELETE', 'groups/$otro/members/$yo');
+      if (mounted) Navigator.of(context).popUntil((r) => r.isFirst);
     } catch (e) {
       if (mounted) aviso(context, e);
     }
@@ -1500,7 +1537,11 @@ class _Chat extends State<Chat> {
 
   void llamarA(bool video) {
     if (esGrupo) {
-      pronto();
+      if (grabando) {
+        aviso(context, 'Envía o cancela la nota de voz antes de llamar.');
+      } else {
+        llamarGrupo(otro, '${contacto['display_name']}', video);
+      }
     } else if (contacto['blocked'] == true) {
       aviso(context, 'Desbloquéalo para llamar.');
     } else if (grabando) {
@@ -1743,7 +1784,7 @@ class _Chat extends State<Chat> {
                 ('telefono', 'Llamada', () => llamarA(false)),
                 ('videos', 'Videollamada', () => llamarA(true)),
                 ('ch_juegos', 'Juegos', () { if (esGrupo) { pronto(); } else { menuJuegos(context, otro); } }),
-                ('ch_bloquear', 'Bloquear', bloquear),
+                esGrupo ? ('salir', 'Salir del grupo', salirGrupo) : ('ch_bloquear', 'Bloquear', bloquear),
               ];
               final herramientas = [
                 ('ch_emoji', 'Emoticonos', () {
@@ -1771,7 +1812,9 @@ class _Chat extends State<Chat> {
                         gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFF4DBDF0), Color(0xFF72CFEB)])),
                   ),
                 ),
-                arriba(20, 18, 54, 58, estado == 'offline'
+                arriba(20, 18, 54, 58, esGrupo
+                    ? Image.asset('assets/imagenes/grupo.png')
+                    : estado == 'offline'
                     ? Image.asset('assets/imagenes/ch_off.png')
                     : estado == 'available' ? Image.asset('assets/imagenes/ch_conectado.png') : estado == 'away' ? Image.asset('assets/imagenes/ch_ausente.png') : IconoEstado(estado, tam: 54 * s)),
                 arriba(86, 18, 650, 60, Align(
@@ -1779,7 +1822,11 @@ class _Chat extends State<Chat> {
                   child: Text(contacto['blocked'] == true ? '$nombre (bloqueado)' : '$nombre ${contacto['status_text'] ?? ''}', maxLines: 1, overflow: TextOverflow.ellipsis,
                       style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.black)),
                 )),
-                for (var i = 0; i < barra.length; i++) arriba(24 + i * 112, 90, 74, 70, icono(barra[i].$1, barra[i].$2, barra[i].$3)),
+                for (var i = 0; i < barra.length; i++) arriba(24 + i * 112, 90, 74, 70, barra[i].$1 == 'salir'
+                    ? Tooltip(
+                        message: barra[i].$2,
+                        child: InkWell(onTap: barra[i].$3, child: const FittedBox(child: Icon(Icons.exit_to_app, color: Color(0xFFD9382C)))))
+                    : icono(barra[i].$1, barra[i].$2, barra[i].$3)),
                 Positioned(
                   left: 28 * s,
                   top: 190 * s,

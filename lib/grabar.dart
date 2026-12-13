@@ -46,6 +46,51 @@ class Grabacion {
   }
 }
 
+// Grupo: g0 = tú; g1 = voz de todos + vídeo de uno; g2... = vídeo de los demás. El NAS las une.
+class GrabacionGrupo {
+  final _grabadoras = <MediaRecorder>[];
+  final _archivos = <String>[];
+  String _base = '';
+
+  Future<void> empezar(MediaStreamTrack? mio, List<MediaStreamTrack> suyas, bool video) async {
+    final dir = (await _carpeta('grabando')).path;
+    final f = DateTime.now().toIso8601String().replaceAll(RegExp(r'[-:]'), '').replaceFirst('T', '-').substring(0, 15);
+    _base = '$f-${video ? 'video' : 'voz'}';
+    final pistas = <(MediaStreamTrack?, RecorderAudioChannel?)>[
+      (video ? mio : null, RecorderAudioChannel.INPUT),
+      (video && suyas.isNotEmpty ? suyas.first : null, RecorderAudioChannel.OUTPUT),
+      if (video) for (final t in suyas.skip(1).take(4)) (t, null),
+    ];
+    for (var i = 0; i < pistas.length; i++) {
+      final ruta = '$dir/$_base-g$i.${video ? 'mp4' : 'm4a'}';
+      final g = MediaRecorder();
+      await g.start(ruta, videoTrack: pistas[i].$1, audioChannel: pistas[i].$2);
+      _grabadoras.add(g);
+      _archivos.add(ruta);
+    }
+  }
+
+  Future<void> parar() async {
+    for (final g in _grabadoras) {
+      try {
+        await g.stop();
+      } catch (_) {}
+    }
+    final destino = (await _carpeta('pendientes')).path;
+    var hay = false;
+    for (final a in _archivos) {
+      if (await File(a).exists()) {
+        await File(a).rename('$destino/${a.split('/').last}');
+        hay = true;
+      }
+    }
+    if (hay) await File('$destino/$_base.unir').writeAsString('');
+    _grabadoras.clear();
+    _archivos.clear();
+    subirPendientes();
+  }
+}
+
 bool _subiendo = false;
 
 // Sube por trozos al NAS; si se corta, continúa la próxima vez
@@ -56,17 +101,26 @@ Future<void> subirPendientes() async {
     while (true) {
       final lista = (await _carpeta('pendientes')).listSync().whereType<File>().toList();
       if (lista.isEmpty) break;
+      // Las órdenes de unir van al final, cuando ya se han subido todas las pistas
+      int orden(File f) => f.path.endsWith('.unir') ? 1 : 0;
+      lista.sort((x, y) => orden(x) != orden(y) ? orden(x) - orden(y) : x.path.compareTo(y.path));
       final a = lista.first;
       final nombre = a.path.split('/').last;
+      if (nombre.endsWith('.unir')) {
+        await api('POST', 'grabgrupo-unir/${nombre.replaceAll('.unir', '')}');
+        await a.delete();
+        continue;
+      }
+      final ruta = RegExp(r'-g\d\.').hasMatch(nombre) ? 'grabgrupo' : 'grabaciones';
       final total = await a.length();
-      var pos = (await api('GET', 'grabaciones/$nombre'))['size'] as int;
+      var pos = (await api('GET', '$ruta/$nombre'))['size'] as int;
       final r = await a.open();
       try {
         while (pos >= 0 && pos < total) {
           await r.setPosition(pos);
           final trozo = await r.read(1024 * 1024);
           final fin = pos + trozo.length >= total;
-          final res = await http.post(Uri.parse('https://$host/api/grabaciones/$nombre?offset=$pos${fin ? '&fin=1' : ''}'),
+          final res = await http.post(Uri.parse('https://$host/api/$ruta/$nombre?offset=$pos${fin ? '&fin=1' : ''}'),
               headers: {'Authorization': 'Bearer $token', 'Content-Type': 'application/octet-stream'}, body: trozo);
           if (res.statusCode != 200) throw Exception(res.body);
           pos += trozo.length;

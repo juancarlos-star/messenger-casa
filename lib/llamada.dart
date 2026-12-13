@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'grabar.dart';
+import 'invitar.dart';
+import 'llamada_grupo.dart';
 import 'juegos.dart';
 import 'main.dart';
 
@@ -67,6 +69,7 @@ class _Llamada extends State<Llamada> {
       if (e['type'] != 'signal' || e['from'] != widget.para) return;
       final d = e['data'] as Map;
       if (d['k'] == 'end') colgar(false);
+      if (d['k'] == 'mover') pasarAGrupo('${d['g']}', widget.nombre);
       if (d['k'] == 'answer') {
         limite?.cancel();
         await pc?.setRemoteDescription(RTCSessionDescription(d['sdp'], 'answer'));
@@ -174,6 +177,27 @@ class _Llamada extends State<Llamada> {
     if (mounted) setState(() {});
   }
 
+  // La llamada de dos se convierte en llamada de grupo
+  Future<void> pasarAGrupo(String g, String titulo) async {
+    mudandose = g;
+    await colgar(false);
+    await Future.delayed(const Duration(milliseconds: 800));
+    llamarGrupo(g, titulo, widget.video);
+    mudandose = null;
+  }
+
+  Future<void> agregar() async {
+    final c = await elegirInvitado(context, {widget.para});
+    if (c == null || !mounted || cerrada) return;
+    try {
+      final g = await api('POST', 'groups', {'members': [widget.para, c['username']]});
+      senal(widget.para, {'k': 'mover', 'g': g['username']});
+      await pasarAGrupo('${g['username']}', '${g['display_name']}');
+    } catch (e) {
+      if (mounted) aviso(context, e);
+    }
+  }
+
   Future<void> colgar([bool avisar = true]) async {
     if (cerrada) return;
     cerrada = true;
@@ -244,6 +268,7 @@ class _Llamada extends State<Llamada> {
                   }),
                 if (!entrante && estado == 'Conectado' && puedeGrabar(widget.para))
                   boton(grabacion != null ? Icons.stop : Icons.fiber_manual_record, grabacion != null ? Colors.red.shade900 : Colors.blueGrey, grabar),
+                if (!entrante && estado == 'Conectado') boton(Icons.person_add, Colors.blue, agregar),
                 boton(Icons.call_end, Colors.red, colgar),
               ]),
             ),
