@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dibujo.dart';
 import 'fuentes.dart';
 import 'guinos.dart';
+import 'invitar.dart';
 import 'juegos.dart';
 import 'grabar.dart';
 import 'llamada.dart';
@@ -396,6 +397,7 @@ class _Contactos extends State<Contactos> {
   List lista = [];
   String miMensaje = '', filtro = '';
   final cerrados = <String>{};
+  bool conectadosArriba = true; // false: primero los desconectados
   StreamSubscription? sub;
 
   @override
@@ -407,12 +409,23 @@ class _Contactos extends State<Contactos> {
     });
     cargar();
     registrarPush();
+    SharedPreferences.getInstance().then((p) {
+      if (mounted) setState(() => conectadosArriba = p.getBool('conectadosArriba') ?? true);
+    });
   }
 
   @override
   void dispose() {
     sub?.cancel();
     super.dispose();
+  }
+
+  // Botón de los dos cuadritos: intercambia de lugar la lista de conectados y la de desconectados
+  Future<void> invertirListas() async {
+    setState(() => conectadosArriba = !conectadosArriba);
+    try {
+      (await SharedPreferences.getInstance()).setBool('conectadosArriba', conectadosArriba);
+    } catch (_) {}
   }
 
   Future<void> cargar() async {
@@ -816,7 +829,7 @@ class _Contactos extends State<Contactos> {
                         ),
                       )),
                       en(628, 321, 56, 56, boton('ic_agregar.png', pronto)),
-                      en(692, 321, 56, 56, boton('ic_vista.png', pronto)),
+                      en(692, 321, 56, 56, Tooltip(message: 'Cambiar el orden de las listas', child: boton('ic_vista.png', invertirListas))),
                       Positioned(left: 0, width: 72 * k, top: 402 * k, bottom: 240 * k, child: lateral()),
                       Positioned(
                         left: 74 * k,
@@ -829,8 +842,13 @@ class _Contactos extends State<Contactos> {
                               padding: EdgeInsets.only(bottom: teclado > 0 ? teclado : 0),
                               physics: const AlwaysScrollableScrollPhysics(),
                               children: [
-                                grupo('on', 'Conectados', conectados),
-                                grupo('off', 'No conectados', desconectados),
+                                if (conectadosArriba) ...[
+                                  grupo('on', 'Conectados', conectados),
+                                  grupo('off', 'No conectados', desconectados),
+                                ] else ...[
+                                  grupo('off', 'No conectados', desconectados),
+                                  grupo('on', 'Conectados', conectados),
+                                ],
                               ]),
                         ),
                       ),
@@ -873,6 +891,7 @@ class _Chat extends State<Chat> {
   StreamSubscription? sub;
   AppLifecycleListener? alVolver;
   String get otro => contacto['username'];
+  late final List<Map> invitados = invitadosChat.putIfAbsent(otro, () => <Map>[]);
 
   // Solo cuenta como leído si la app está en pantalla
   bool get aLaVista {
@@ -921,6 +940,41 @@ class _Chat extends State<Chat> {
     guinoTimer?.cancel();
     detenerSonidoGuino();
     if (mounted) setState(() => guinoActivo = null);
+  }
+
+  // ---------- Invitar ----------
+  Future<void> invitar() async {
+    if (grabando) {
+      aviso(context, 'Envía o cancela la nota de voz antes de invitar a alguien.');
+      return;
+    }
+    actividad();
+    final c = await elegirInvitado(context, {otro, ...invitados.map((x) => '${x['username']}')});
+    if (c == null || !mounted) return;
+    try {
+      // La persona invitada recibe el aviso en su chat contigo
+      await api('POST', 'messages/${c['username']}', {'text': '👥 Te invito a la conversación con ${contacto['display_name']}.'});
+    } catch (e) {
+      if (mounted) aviso(context, e);
+      return;
+    }
+    if (!mounted) return;
+    setState(() => invitados.add(c));
+    anotar('Has invitado a ${c['display_name']} a la conversación.');
+  }
+
+  Future<void> quitarInvitado(Map c) async {
+    final si = await showDialog<bool>(
+      context: context,
+      builder: (d) => AlertDialog(
+        title: Text('¿Quitar a ${c['display_name']} de la ventana?'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('Cancelar')),
+          TextButton(onPressed: () => Navigator.pop(d, true), child: const Text('Quitar')),
+        ],
+      ),
+    );
+    if (si == true && mounted) setState(() => invitados.remove(c));
   }
 
   Future<void> elegirGuino() async {
@@ -1027,6 +1081,9 @@ class _Chat extends State<Chat> {
         setState(() => contacto = {...contacto, ...(e['user'] as Map)});
       } else if (e['type'] == 'presence' && e['user']['username'] == yo) {
         setState(() {});
+      } else if (e['type'] == 'presence' && invitados.any((x) => x['username'] == e['user']['username'])) {
+        final i = invitados.indexWhere((x) => x['username'] == e['user']['username']);
+        setState(() => invitados[i] = {...invitados[i], ...(e['user'] as Map)});
       } else if (e['type'] == 'buzz' && (e['from'] == null || e['from'] == otro)) {
         recibirZumbido();
       } else if (e['type'] == 'hello' || e['type'] == 'read' || (e['type'] == 'message' && e['message']['from'] == otro)) {
@@ -1629,7 +1686,7 @@ class _Chat extends State<Chat> {
               Widget abajo(double x, double b, double w, double h, Widget c) =>
                   Positioned(left: x * s, bottom: b * s, width: w * s, height: h * s, child: c);
               final barra = [
-                ('ch_invitar', 'Invitar', pronto),
+                ('ch_invitar', 'Invitar', invitar),
                 ('ch_compartir', 'Enviar archivos', () { if (!subiendo && !grabando) menuAdjuntar(); }),
                 ('telefono', 'Llamada', () => llamarA(false)),
                 ('videos', 'Videollamada', () => llamarA(true)),
@@ -1719,6 +1776,18 @@ class _Chat extends State<Chat> {
                 abajo(530, 40, 54, 52, icono('ch_buscar', 'Buscar', abrirBusqueda)),
                 arriba(602, 188, 108, 108, FittedBox(child: Avatar(otro, contacto['avatar'] ?? 0, 68, estado))),
                 abajo(602, 187, 108, 108, FittedBox(child: Avatar(yo, miAvatar, 68, miEstado))),
+                // Fotos de las personas invitadas, pegadas a la ventana (debajo de la del contacto)
+                for (var i = 0; i < invitados.length && i < ((caja.maxHeight / s) - 187 - 108 - 306 - 8) ~/ 118; i++)
+                  arriba(602, 306 + i * 118.0, 108, 112, GestureDetector(
+                    onLongPress: () => quitarInvitado(invitados[i]),
+                    child: Column(children: [
+                      SizedBox(
+                          width: 108 * s,
+                          height: 78 * s,
+                          child: FittedBox(child: Avatar('${invitados[i]['username']}', (invitados[i]['avatar'] ?? 0) as int, 68, '${invitados[i]['status']}'))),
+                      Text('${invitados[i]['display_name']}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 10, color: Colors.black87)),
+                    ]),
+                  )),
                 if (buscando) Positioned(left: 0, right: 0, top: 0, height: 172 * s, child: barraBusqueda()),
                 if (guinoActivo != null)
                   Positioned.fill(child: GuinoVista(guinoActivo!, () => iniciarGuino(_serieGuino), cerrarGuino, key: ValueKey(_serieGuino))),
