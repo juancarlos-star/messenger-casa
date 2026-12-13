@@ -795,8 +795,8 @@ class _Contactos extends State<Contactos> {
                       )),
                       // Carpetas de grabaciones (solo en tu cuenta)
                       if (yo.toLowerCase() == 'juan') ...[
-                        en(212, 232, 68, 68, boton('ic_carpeta_voz.png', () => abrirGrabaciones(context, false))),
-                        en(294, 232, 68, 68, boton('ic_carpeta_video.png', () => abrirGrabaciones(context, true))),
+                        en(212, 232, 68, 68, boton('telefono.png', () => abrirGrabaciones(context, false))),
+                        en(294, 232, 68, 68, boton('videos.png', () => abrirGrabaciones(context, true))),
                       ],
                       en(92, 323, 524, 53, TextField(
                         onChanged: (v) => setState(() => filtro = v),
@@ -1047,6 +1047,8 @@ class _Chat extends State<Chat> {
     temblor?.cancel();
     guinoTimer?.cancel();
     detenerSonidoGuino();
+    consulta.dispose();
+    scroll.dispose();
     relojGrab?.cancel();
     final g = _grab;
     if (g != null) g.cancel().catchError((_) {}).whenComplete(() => g.dispose().catchError((_) {}));
@@ -1382,6 +1384,7 @@ class _Chat extends State<Chat> {
               onTap: () {
                 texto.text += e;
                 texto.selection = TextSelection.collapsed(offset: texto.text.length);
+                setState(() => emojis = false); // se cierra al elegir
               },
               child: Center(child: Text(e, style: const TextStyle(fontSize: 24))),
             ),
@@ -1403,96 +1406,137 @@ class _Chat extends State<Chat> {
 
   double get _alto => MediaQuery.of(context).size.height;
 
-  Widget cabecera() {
-    final estado = !hayConexion.value ? 'Sin conexión' : estados[contacto['status']] ?? 'Desconectado';
-    return SizedBox(
-      height: _alto * 0.110 - MediaQuery.of(context).padding.top,
-      child: Row(children: [
-        IconButton(
-            padding: EdgeInsets.zero,
-            icon: const Icon(Icons.arrow_left, size: 40, color: Color(0xFF1B4A8A)),
-            onPressed: () => Navigator.pop(context)),
-        IconoEstado('${contacto['status']}', tam: 36),
-        const SizedBox(width: 8),
-        Expanded(
-          child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('${contacto['display_name']} ($estado)',
-                maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Colors.black)),
-            if ((contacto['status_text'] ?? '') != '')
-              Text(contacto['status_text'], maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13, color: Colors.black54)),
-          ]),
-        ),
+  void pronto() => aviso(context, 'Esta función estará activa en una próxima versión.');
+
+  Widget icono(String img, String ayuda, VoidCallback accion) => Tooltip(
+        message: ayuda,
+        child: InkWell(onTap: accion, child: Padding(padding: const EdgeInsets.all(2), child: Image.asset('assets/imagenes/$img.png', fit: BoxFit.contain))),
+      );
+
+  // ---------- Buscar en la conversación ----------
+  bool buscando = false, cargandoTodo = false;
+  final consulta = TextEditingController();
+  final scroll = ScrollController();
+  final claves = <Object, GlobalKey>{};
+  List historial = [];
+  List<Map> halladas = [];
+  int actual = 0;
+
+  String _plano(String t) {
+    var x = t.toLowerCase();
+    const de = 'áéíóúü', a = 'aeiouu';
+    for (var i = 0; i < de.length; i++) {
+      x = x.replaceAll(de[i], a[i]);
+    }
+    return x;
+  }
+
+  Future<void> abrirBusqueda() async {
+    setState(() {
+      buscando = cargandoTodo = true;
+      emojis = fuentes = false;
+      historial = [...mensajes];
+    });
+    try {
+      // Trae también los mensajes antiguos
+      while (historial.isNotEmpty && mounted && buscando) {
+        final viejos = await api('GET', 'messages/$otro?limit=200&before=${historial.first['id']}') as List;
+        historial = [...viejos, ...historial];
+        if (viejos.length < 200) break;
+      }
+    } catch (e) {
+      if (mounted) aviso(context, e);
+    }
+    if (mounted) {
+      setState(() => cargandoTodo = false);
+      buscar(consulta.text);
+    }
+  }
+
+  void buscar(String q) {
+    final p = _plano(q.trim());
+    setState(() {
+      halladas = p.isEmpty
+          ? []
+          : historial.cast<Map>().where((m) => _plano('${m['text'] ?? ''} ${m['file']?['name'] ?? ''}').contains(p)).toList();
+      actual = halladas.isEmpty ? 0 : halladas.length - 1;
+    });
+    irA();
+  }
+
+  void irA() => WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (halladas.isEmpty) return;
+        final c = claves[halladas[actual]['id']]?.currentContext;
+        if (c != null) Scrollable.ensureVisible(c, alignment: .5, duration: const Duration(milliseconds: 250));
+      });
+
+  void mover(int d) {
+    if (halladas.isEmpty) return;
+    setState(() => actual = (actual + d) % halladas.length);
+    irA();
+  }
+
+  void cerrarBusqueda() => setState(() {
+        buscando = false;
+        halladas = [];
+        consulta.clear();
+      });
+
+  Widget barraBusqueda() => Container(
+        color: const Color(0xFFEAF6FD),
+        child: Row(children: [
+          IconButton(icon: const Icon(Icons.arrow_back), onPressed: cerrarBusqueda),
+          Expanded(
+            child: TextField(
+              controller: consulta,
+              autofocus: true,
+              onChanged: buscar,
+              decoration: const InputDecoration(hintText: 'Buscar...', border: InputBorder.none),
+            ),
+          ),
+          Text(cargandoTodo ? '...' : halladas.isEmpty ? '0' : '${actual + 1}/${halladas.length}'),
+          IconButton(icon: const Icon(Icons.keyboard_arrow_up), onPressed: () => mover(-1)),
+          IconButton(icon: const Icon(Icons.keyboard_arrow_down), onPressed: () => mover(1)),
+        ]),
+      );
+
+  Widget conversacion(List<Map> todos) {
+    const consejo = Padding(
+      padding: EdgeInsets.fromLTRB(14, 6, 14, 10),
+      child: Text('Nunca facilites tu contraseña ni el número de tu tarjeta de crédito en una conversación de mensajería instantánea.',
+          style: TextStyle(fontSize: 14, color: Color(0xFF6B6B6B))),
+    );
+    if (!buscando) {
+      return ListView.builder(
+        controller: scroll,
+        reverse: true,
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        itemCount: todos.length + 1,
+        itemBuilder: (_, i) => i == todos.length ? consejo : linea(todos[todos.length - 1 - i]),
+      );
+    }
+    return SingleChildScrollView(
+      controller: scroll,
+      reverse: true,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        for (final m in historial.cast<Map>())
+          Container(
+            key: claves.putIfAbsent(m['id'], () => GlobalKey()),
+            color: halladas.isNotEmpty && halladas[actual]['id'] == m['id']
+                ? const Color(0xFFFFE27A)
+                : halladas.any((h) => h['id'] == m['id']) ? const Color(0xFFFFF6CC) : null,
+            child: linea(m),
+          ),
       ]),
     );
   }
 
-  void pronto() => aviso(context, 'Esta función estará activa en una próxima versión.');
-
-  Widget botonSuperior(String imagen, String texto, VoidCallback? accion) => Expanded(
-        child: InkWell(
-          onTap: accion,
-          child: Opacity(
-            opacity: accion == null ? .4 : 1,
-            child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-              Image.asset(imagen, width: 30, height: 30),
-              const SizedBox(height: 1),
-              FittedBox(fit: BoxFit.scaleDown, child: Text(texto, maxLines: 1, style: const TextStyle(fontSize: 11, color: _azulTexto))),
-            ]),
-          ),
-        ),
-      );
-
-  Widget barraBotones() => SizedBox(
-        height: _alto * (0.1745 - 0.110),
-        child: Row(children: [
-          botonSuperior('assets/imagenes/invitar.png', 'Invitar', pronto),
-          botonSuperior('assets/imagenes/enviar_archivos.png', 'Enviar archivos', (subiendo || grabando) ? null : menuAdjuntar),
-          botonSuperior('assets/imagenes/camara_web.png', 'Videollamada', () => llamarA(true)),
-          botonSuperior('assets/imagenes/llamar.png', 'Llamar', () => llamarA(false)),
-        ]),
-      );
-
-  Widget iconoHerramienta(String imagen, String ayuda, VoidCallback accion, {bool flecha = false}) => Expanded(
-        child: Tooltip(
-          message: ayuda,
-          child: InkWell(
-            onTap: accion,
-            child: Center(
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  Image.asset(imagen, width: 26, height: 26),
-                  if (flecha) const Icon(Icons.arrow_drop_down, size: 16, color: Colors.black54),
-                ]),
-              ),
-            ),
-          ),
-        ),
-      );
-
-  Widget filaHerramientas() => SizedBox(
-        height: 34,
-        child: Row(children: [
-          iconoHerramienta('assets/imagenes/icono_emoji.png', 'Emoticonos', () {
-            if (!grabando) {
-              setState(() {
-                emojis = !emojis;
-                fuentes = false;
-              });
-            }
-          }, flecha: true),
-          iconoHerramienta('assets/imagenes/icono_guino.png', 'Guiño', elegirGuino),
-          iconoHerramienta('assets/imagenes/icono_zumbido.png', 'Zumbido', zumbar),
-          iconoHerramienta('assets/imagenes/icono_voz.png', 'Clip de voz', iniciarGrabacion),
-          iconoHerramienta('assets/imagenes/icono_fuente.png', 'Fuente y estilo de texto', () {
-            setState(() {
-              fuentes = !fuentes;
-              emojis = false;
-            });
-          }),
-          iconoHerramienta('assets/imagenes/icono_pincel.png', 'Escritura a mano', abrirDibujo),
-        ]),
-      );
+  void desplazar(double d) {
+    if (scroll.hasClients) {
+      scroll.animateTo((scroll.offset + d).clamp(0, scroll.position.maxScrollExtent).toDouble(),
+          duration: const Duration(milliseconds: 200), curve: Curves.easeOut);
+    }
+  }
 
   Widget panelGrabacion() {
     final min = (segundosGrab ~/ 60).toString().padLeft(2, '0');
@@ -1522,175 +1566,115 @@ class _Chat extends State<Chat> {
           ]),
         ),
       ),
-      const SizedBox(width: 6),
-      botonEnviar(),
     ]);
   }
 
-  Widget botonEnviar() {
-    final activo = !subiendo;
-    // Centrado respecto al cuadro de texto (64 de alto)
-    return Padding(
-      padding: const EdgeInsets.only(top: 16),
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: activo ? enviar : null,
-          borderRadius: BorderRadius.circular(4),
-          child: Ink(
-            width: 66,
-            height: 32,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(4),
-              border: Border.all(color: const Color(0xFF1D5490)),
-              gradient: const LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  stops: [0, .49, .5, 1],
-                  colors: [Color(0xFF8CC0EE), Color(0xFF4A8FD3), Color(0xFF2F74BC), Color(0xFF4A8FD3)]),
-            ),
-            child: Center(child: Text('Enviar', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w500, color: activo ? Colors.white : Colors.white54))),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget entrada() {
-    final campo = OutlineInputBorder(borderRadius: BorderRadius.circular(3), borderSide: const BorderSide(color: _bordeChat));
-    return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Expanded(
-        child: SizedBox(
-          height: 64,
-          child: TextField(
-            controller: texto,
-            maxLines: null,
-            expands: true,
-            textAlignVertical: TextAlignVertical.top,
-            style: EstiloTexto.aplicar(const TextStyle(fontSize: 16, color: Colors.black)),
-            decoration: InputDecoration(
-              filled: true,
-              fillColor: Colors.white,
-              isDense: true,
-              contentPadding: const EdgeInsets.all(8),
-              hintText: pend != null ? 'Añade un comentario...' : null,
-              border: campo,
-              enabledBorder: campo,
-              focusedBorder: campo,
-            ),
-            onChanged: (_) {
-              actividad();
-              if (DateTime.now().difference(ultimoAviso).inSeconds < 2) return;
-              ultimoAviso = DateTime.now();
-              canal?.sink.add(jsonEncode({'type': 'typing', 'to': otro}));
-            },
-          ),
-        ),
-      ),
-      const SizedBox(width: 6),
-      botonEnviar(),
-    ]);
-  }
+  Widget botonEnviar() => InkWell(
+        onTap: subiendo ? null : enviar,
+        child: Opacity(opacity: subiendo ? .4 : 1, child: Image.asset('assets/imagenes/ch_enviar.png', fit: BoxFit.fill)),
+      );
 
   @override
   Widget build(BuildContext context) {
     final off = contacto['status'] == 'offline';
+    final estado = '${contacto['status']}';
     final nombre = '${contacto['display_name']}';
     final todos = <Map>[...mensajes.cast<Map>(), ...locales]..sort((a, b) => (a['created_at'] as int).compareTo(b['created_at'] as int));
-    return Transform.translate(
-      offset: Offset(salto, 0),
-      child: AnnotatedRegion<SystemUiOverlayStyle>(
-        value: SystemUiOverlayStyle.light,
+    final campo = OutlineInputBorder(borderSide: BorderSide.none, borderRadius: BorderRadius.circular(4));
+    return PopScope(
+      canPop: !buscando,
+      onPopInvokedWithResult: (hecho, _) {
+        if (!hecho) cerrarBusqueda();
+      },
+      child: Transform.translate(
+        offset: Offset(salto, 0),
         child: Scaffold(
-          backgroundColor: const Color(0xFFD5E5F7),
-          body: Stack(children: [
-            Positioned(top: 0, left: 0, right: 0, height: _alto, child: Image.asset('assets/imagenes/fondo_pantalla.jpg', fit: BoxFit.fill)),
-            Column(children: [
-            SizedBox(height: MediaQuery.of(context).padding.top),
-            ValueListenableBuilder<bool>(valueListenable: hayConexion, builder: (_, __, ___) => cabecera()),
-            barraBotones(),
-            Expanded(
-              child: Container(
-                child: SafeArea(
-                  top: false,
-                  child: Padding(
-                    padding: const EdgeInsets.all(6),
-                    child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Expanded(
-                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          Padding(
-                            padding: const EdgeInsets.only(left: 2, bottom: 4),
-                            child: Text('Para: $nombre', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 15, color: Colors.black87)),
-                          ),
-                          if (off)
-                            Container(
-                              margin: const EdgeInsets.only(bottom: 4),
-                              padding: const EdgeInsets.all(8),
-                              decoration: BoxDecoration(
-                                  color: const Color(0xFFFFF8C6), border: Border.all(color: const Color(0xFFE5D56B)), borderRadius: BorderRadius.circular(3)),
-                              child: Row(children: [
-                                const Icon(Icons.info, color: azul, size: 20),
-                                const SizedBox(width: 8),
-                                Expanded(child: Text('$nombre está desconectado. Verá tus mensajes cuando se conecte.', style: const TextStyle(fontSize: 13))),
-                              ]),
-                            ),
-                          Expanded(
-                            child: Container(
-                              decoration: BoxDecoration(color: Colors.white, border: Border.all(color: _bordeChat), borderRadius: BorderRadius.circular(3)),
-                              child: ListView.builder(
-                                reverse: true,
-                                padding: const EdgeInsets.symmetric(vertical: 8),
-                                itemCount: todos.length + 1,
-                                itemBuilder: (_, i) => i == todos.length
-                                    ? const Padding(
-                                        padding: EdgeInsets.fromLTRB(14, 6, 14, 10),
-                                        child: Text(
-                                            'Nunca facilites tu contraseña ni el número de tu tarjeta de crédito en una conversación de mensajería instantánea.',
-                                            style: TextStyle(fontSize: 14, color: Color(0xFF6B6B6B))),
-                                      )
-                                    : linea(todos[todos.length - 1 - i]),
-                              ),
-                            ),
-                          ),
-                          SizedBox(
-                            height: 20,
-                            child: Align(
-                              alignment: Alignment.centerLeft,
-                              child: Padding(
-                                padding: const EdgeInsets.only(left: 4),
-                                child: Text(escribiendo ? '$nombre está escribiendo un mensaje...' : '',
-                                    style: const TextStyle(color: Colors.black54, fontSize: 12, fontStyle: FontStyle.italic)),
-                              ),
-                            ),
-                          ),
-                          if (subiendo) const LinearProgressIndicator(),
-                          if (pend != null) vistaPrevia(),
-                          if (emojis) panelEmojis(),
-                          if (fuentes) PanelFuentes(alCambiar: () => setState(() {})),
-                          filaHerramientas(),
-                          grabando ? panelGrabacion() : entrada(),
-                        ]),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.only(left: 6),
-                        child: SizedBox(
-                          width: 72,
-                          child: Column(children: [
-                            Avatar(otro, contacto['avatar'] ?? 0, 68, '${contacto['status']}'),
-                            const Spacer(),
-                            Avatar(yo, miAvatar, 68, miEstado),
-                          ]),
-                        ),
-                      ),
-                    ]),
-                  ),
+          backgroundColor: const Color(0xFFEFF4FB),
+          body: SafeArea(
+            child: LayoutBuilder(builder: (context, caja) {
+              final s = caja.maxWidth / 756; // medidas sobre el fondo de 756 x 1344
+              Widget arriba(double x, double y, double w, double h, Widget c) =>
+                  Positioned(left: x * s, top: y * s, width: w * s, height: h * s, child: c);
+              Widget abajo(double x, double b, double w, double h, Widget c) =>
+                  Positioned(left: x * s, bottom: b * s, width: w * s, height: h * s, child: c);
+              final barra = [
+                ('ch_invitar', 'Invitar', pronto),
+                ('enviar_archivos', 'Enviar archivos', () { if (!subiendo && !grabando) menuAdjuntar(); }),
+                ('telefono', 'Llamada', () => llamarA(false)),
+                ('videos', 'Videollamada', () => llamarA(true)),
+                ('ch_juegos', 'Juegos', pronto),
+                ('ch_bloquear', 'Bloquear', pronto),
+              ];
+              final herramientas = [
+                ('ch_emoji', 'Emoticonos', () {
+                  if (!grabando) setState(() { emojis = !emojis; fuentes = false; });
+                }),
+                ('ch_guino', 'Guiño', elegirGuino),
+                ('ch_zumbido', 'Zumbido', zumbar),
+                ('ch_voz', 'Nota de voz', iniciarGrabacion),
+                ('ch_letra', 'Formato de letra', () => setState(() { fuentes = !fuentes; emojis = false; })),
+                ('ch_mano', 'Escritura a mano', abrirDibujo),
+              ];
+              return Stack(children: [
+                Positioned.fill(
+                  child: Image.asset('assets/imagenes/fondo_chat.jpg',
+                      scale: 756 / caja.maxWidth, fit: BoxFit.fill, centerSlice: Rect.fromLTRB(40 * s, 400 * s, 720 * s, 900 * s)),
                 ),
-              ),
-            ),
-          ]),
-          if (guinoActivo != null)
-            Positioned.fill(child: GuinoVista(guinoActivo!, () => iniciarGuino(_serieGuino), cerrarGuino, key: ValueKey(_serieGuino))),
-          ]),
+                arriba(20, 18, 54, 58, estado == 'offline'
+                    ? Image.asset('assets/imagenes/ch_off.png')
+                    : estado == 'available' ? Image.asset('assets/imagenes/ch_conectado.png') : IconoEstado(estado, tam: 54 * s)),
+                arriba(86, 18, 650, 60, Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text('$nombre ${contacto['status_text'] ?? ''}', maxLines: 1, overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.black)),
+                )),
+                for (var i = 0; i < barra.length; i++) arriba(24 + i * 112, 90, 74, 70, icono(barra[i].$1, barra[i].$2, barra[i].$3)),
+                Positioned(left: 28 * s, top: 190 * s, width: 512 * s, bottom: 318 * s, child: conversacion(todos)),
+                arriba(542, 188, 40, 44, GestureDetector(behavior: HitTestBehavior.opaque, onTap: () => desplazar(200))),
+                abajo(542, 318, 40, 44, GestureDetector(behavior: HitTestBehavior.opaque, onTap: () => desplazar(-200))),
+                Positioned(
+                  left: 28 * s,
+                  width: 552 * s,
+                  bottom: 318 * s,
+                  child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    if (off) Container(color: const Color(0xFFFFF8C6), padding: const EdgeInsets.all(4),
+                        child: Text('$nombre está desconectado. Verá tus mensajes cuando se conecte.', style: const TextStyle(fontSize: 12))),
+                    if (escribiendo) Text('$nombre está escribiendo un mensaje...', style: const TextStyle(fontSize: 12, fontStyle: FontStyle.italic, color: Colors.black54)),
+                    if (subiendo) const LinearProgressIndicator(),
+                    if (pend != null) vistaPrevia(),
+                    if (emojis) panelEmojis(),
+                    if (fuentes) PanelFuentes(alCambiar: () => setState(() {})),
+                  ]),
+                ),
+                for (var i = 0; i < herramientas.length; i++)
+                  abajo(34 + i * 90, 230, 80, 52, icono(herramientas[i].$1, herramientas[i].$2, herramientas[i].$3)),
+                abajo(28, 99, 550, 125, grabando
+                    ? FittedBox(fit: BoxFit.scaleDown, child: SizedBox(width: 550 * s, child: panelGrabacion()))
+                    : TextField(
+                        controller: texto,
+                        maxLines: null,
+                        expands: true,
+                        textAlignVertical: TextAlignVertical.top,
+                        style: EstiloTexto.aplicar(const TextStyle(fontSize: 16, color: Colors.black)),
+                        decoration: InputDecoration(isDense: true, contentPadding: const EdgeInsets.all(6),
+                            hintText: pend != null ? 'Añade un comentario...' : null, border: campo, enabledBorder: campo, focusedBorder: campo),
+                        onChanged: (_) {
+                          actividad();
+                          if (DateTime.now().difference(ultimoAviso).inSeconds < 2) return;
+                          ultimoAviso = DateTime.now();
+                          canal?.sink.add(jsonEncode({'type': 'typing', 'to': otro}));
+                        },
+                      )),
+                abajo(364, 40, 158, 52, botonEnviar()),
+                abajo(530, 40, 54, 52, icono('ch_buscar', 'Buscar', abrirBusqueda)),
+                arriba(602, 188, 108, 108, FittedBox(child: Avatar(otro, contacto['avatar'] ?? 0, 68, estado))),
+                abajo(602, 187, 108, 108, FittedBox(child: Avatar(yo, miAvatar, 68, miEstado))),
+                if (buscando) Positioned(left: 0, right: 0, top: 0, height: 172 * s, child: barraBusqueda()),
+                if (guinoActivo != null)
+                  Positioned.fill(child: GuinoVista(guinoActivo!, () => iniciarGuino(_serieGuino), cerrarGuino, key: ValueKey(_serieGuino))),
+              ]);
+            }),
+          ),
         ),
       ),
     );
