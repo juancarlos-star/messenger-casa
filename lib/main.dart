@@ -1396,7 +1396,9 @@ class _Chat extends State<Chat> {
   static const _bordeChat = Color(0xFF9DB7D5);
 
   void llamarA(bool video) {
-    if (grabando) {
+    if (contacto['blocked'] == true) {
+      aviso(context, 'Desbloquéalo para llamar.');
+    } else if (grabando) {
       aviso(context, 'Envía o cancela la nota de voz antes de llamar.');
     } else if (contacto['status'] == 'offline') {
       aviso(context, 'No está conectado.');
@@ -1413,6 +1415,29 @@ class _Chat extends State<Chat> {
         message: ayuda,
         child: InkWell(onTap: accion, child: Padding(padding: const EdgeInsets.all(2), child: Image.asset('assets/imagenes/$img.png', fit: BoxFit.contain))),
       );
+
+  Future<void> bloquear() async {
+    final ya = contacto['blocked'] == true;
+    final nombre = '${contacto['display_name']}';
+    final si = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text(ya ? '¿Desbloquear a $nombre?' : '¿Bloquear a $nombre?'),
+        content: ya ? null : const Text('Te verá como desconectado y no podrá escribirte ni llamarte.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancelar')),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(ya ? 'Desbloquear' : 'Bloquear')),
+        ],
+      ),
+    );
+    if (si != true) return;
+    try {
+      await api(ya ? 'DELETE' : 'PUT', 'block/$otro');
+      if (mounted) setState(() => contacto = {...contacto, 'blocked': !ya});
+    } catch (e) {
+      if (mounted) aviso(context, e);
+    }
+  }
 
   // ---------- Buscar en la conversación ----------
   bool buscando = false, cargandoTodo = false;
@@ -1604,7 +1629,7 @@ class _Chat extends State<Chat> {
                 ('telefono', 'Llamada', () => llamarA(false)),
                 ('videos', 'Videollamada', () => llamarA(true)),
                 ('ch_juegos', 'Juegos', () => menuJuegos(context, otro)),
-                ('ch_bloquear', 'Bloquear', pronto),
+                ('ch_bloquear', 'Bloquear', bloquear),
               ];
               final herramientas = [
                 ('ch_emoji', 'Emoticonos', () {
@@ -1626,7 +1651,7 @@ class _Chat extends State<Chat> {
                     : estado == 'available' ? Image.asset('assets/imagenes/ch_conectado.png') : estado == 'away' ? Image.asset('assets/imagenes/ch_ausente.png') : IconoEstado(estado, tam: 54 * s)),
                 arriba(86, 18, 650, 60, Align(
                   alignment: Alignment.centerLeft,
-                  child: Text('$nombre ${contacto['status_text'] ?? ''}', maxLines: 1, overflow: TextOverflow.ellipsis,
+                  child: Text(contacto['blocked'] == true ? '$nombre (bloqueado)' : '$nombre ${contacto['status_text'] ?? ''}', maxLines: 1, overflow: TextOverflow.ellipsis,
                       style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.black)),
                 )),
                 for (var i = 0; i < barra.length; i++) arriba(24 + i * 112, 90, 74, 70, icono(barra[i].$1, barra[i].$2, barra[i].$3)),
