@@ -207,7 +207,7 @@ Future<void> main() async {
   ciclo = AppLifecycleListener(onShow: () {
     if (!enSelector) {
       sonar('abrir');
-      actividad(); // vuelve a Disponible si estaba en Ausente automático
+      alAbrir(); // vuelve a Disponible si estaba en Ausente
       // Si Android cortó la conexión mientras estaba en segundo plano, se reconecta ya
       if (token.isNotEmpty && !hayConexion.value) conectar();
     }
@@ -796,8 +796,8 @@ class _Contactos extends State<Contactos> {
                       )),
                       // Carpetas de grabaciones (solo en tu cuenta)
                       if (yo.toLowerCase() == 'juan') ...[
-                        en(212, 232, 68, 68, boton('telefono.png', () => abrirGrabaciones(context, false))),
-                        en(294, 232, 68, 68, boton('videos.png', () => abrirGrabaciones(context, true))),
+                        en(150, 241, 52, 52, boton('telefono.png', () => abrirGrabaciones(context, false))),
+                        en(216, 241, 52, 52, boton('videos.png', () => abrirGrabaciones(context, true))),
                       ],
                       en(92, 323, 524, 53, TextField(
                         onChanged: (v) => setState(() => filtro = v),
@@ -1614,11 +1614,15 @@ class _Chat extends State<Chat> {
       },
       child: Transform.translate(
         offset: Offset(salto, 0),
-        child: Scaffold(
+        child: AnnotatedRegion<SystemUiOverlayStyle>(
+          value: const SystemUiOverlayStyle(
+              statusBarColor: Colors.transparent, statusBarIconBrightness: Brightness.dark, statusBarBrightness: Brightness.light),
+          child: Scaffold(
           backgroundColor: const Color(0xFFEFF4FB),
           body: SafeArea(
             child: LayoutBuilder(builder: (context, caja) {
               final s = caja.maxWidth / 756; // medidas sobre el fondo de 756 x 1344
+              final altoBarra = MediaQuery.of(context).padding.top; // fila de hora, wifi y notificaciones
               Widget arriba(double x, double y, double w, double h, Widget c) =>
                   Positioned(left: x * s, top: y * s, width: w * s, height: h * s, child: c);
               Widget abajo(double x, double b, double w, double h, Widget c) =>
@@ -1641,10 +1645,21 @@ class _Chat extends State<Chat> {
                 ('ch_letra', 'Formato de letra', () => setState(() { fuentes = !fuentes; emojis = false; })),
                 ('ch_mano', 'Escritura a mano', abrirDibujo),
               ];
-              return Stack(children: [
+              return Stack(clipBehavior: Clip.none, children: [
                 Positioned.fill(
                   child: Image.asset('assets/imagenes/fondo_chat.jpg',
                       scale: 756 / caja.maxWidth, fit: BoxFit.fill, centerSlice: Rect.fromLTRB(40 * s, 400 * s, 720 * s, 900 * s)),
+                ),
+                // Azul con degradado que sube hasta el borde de la pantalla (detrás de la hora y el wifi)
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  top: -altoBarra,
+                  height: altoBarra + 10 * s,
+                  child: const DecoratedBox(
+                    decoration: BoxDecoration(
+                        gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFF4DBDF0), Color(0xFF72CFEB)])),
+                  ),
                 ),
                 arriba(20, 18, 54, 58, estado == 'offline'
                     ? Image.asset('assets/imagenes/ch_off.png')
@@ -1655,7 +1670,17 @@ class _Chat extends State<Chat> {
                       style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.black)),
                 )),
                 for (var i = 0; i < barra.length; i++) arriba(24 + i * 112, 90, 74, 70, icono(barra[i].$1, barra[i].$2, barra[i].$3)),
-                Positioned(left: 28 * s, top: 190 * s, width: 512 * s, bottom: 318 * s, child: conversacion(todos)),
+                Positioned(
+                  left: 28 * s,
+                  top: 190 * s,
+                  width: 512 * s,
+                  bottom: 318 * s,
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    if (off) Container(color: const Color(0xFFFFF8C6), padding: const EdgeInsets.all(4),
+                        child: Text('$nombre está desconectado. Verá tus mensajes cuando se conecte.', style: const TextStyle(fontSize: 12))),
+                    Expanded(child: conversacion(todos)),
+                  ]),
+                ),
                 arriba(542, 188, 40, 44, GestureDetector(behavior: HitTestBehavior.opaque, onTap: () => desplazar(200))),
                 abajo(542, 318, 40, 44, GestureDetector(behavior: HitTestBehavior.opaque, onTap: () => desplazar(-200))),
                 Positioned(
@@ -1663,8 +1688,6 @@ class _Chat extends State<Chat> {
                   width: 552 * s,
                   bottom: 318 * s,
                   child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                    if (off) Container(color: const Color(0xFFFFF8C6), padding: const EdgeInsets.all(4),
-                        child: Text('$nombre está desconectado. Verá tus mensajes cuando se conecte.', style: const TextStyle(fontSize: 12))),
                     if (escribiendo) Text('$nombre está escribiendo un mensaje...', style: const TextStyle(fontSize: 12, fontStyle: FontStyle.italic, color: Colors.black54)),
                     if (subiendo) const LinearProgressIndicator(),
                     if (pend != null) vistaPrevia(),
@@ -1701,6 +1724,7 @@ class _Chat extends State<Chat> {
               ]);
             }),
           ),
+        ),
         ),
       ),
     );

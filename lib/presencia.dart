@@ -14,11 +14,29 @@ const esperaDescanso = Duration(minutes: 2);
 Timer? _reloj;
 bool _autoAusente = false; // el "Ausente" lo puso la app, no la persona
 bool _volviendo = false;
+int _gen = 0; // cada vez que se abre la app sube: anula un "Ausente" que estuviera a medias
 
 Future<void> iniciarPresencia() async {
   final p = await SharedPreferences.getInstance();
   _autoAusente = p.getBool('autoAusente') ?? false;
   actividad();
+  alAbrir();
+}
+
+/// Al abrir la app (o volver a ella) pasa a Disponible si estaba en Ausente.
+/// Ocupado e Invisible no se tocan: los eligió la persona.
+Future<void> alAbrir() async {
+  _gen++;
+  if (token.isEmpty) return;
+  _reloj?.cancel();
+  _reloj = Timer(esperaDescanso, _descansar);
+  try {
+    final me = await api('GET', 'me');
+    if (me['status'] == 'away') await _poner('available');
+    await _marcar(false);
+  } catch (_) {
+    // Sin conexión: se reintenta al volver a abrir o al reconectar
+  }
 }
 
 /// Se llama al abrir la app y cada vez que la persona escribe o envía algo.
@@ -64,6 +82,7 @@ Future<void> _poner(String estado) async {
 
 Future<void> _descansar() async {
   if (token.isEmpty) return;
+  final g = _gen;
   // En una llamada la pantalla no se toca, pero la persona está ahí
   if (enLlamada && (WidgetsBinding.instance.lifecycleState == null || WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed)) {
     _reloj?.cancel();
@@ -72,6 +91,8 @@ Future<void> _descansar() async {
   }
   try {
     final me = await api('GET', 'me');
+    // Si la app se abrió mientras tanto, ya no toca descansar
+    if (g != _gen) return;
     // Ocupado o Invisible no se tocan
     if (me['status'] != 'available') return;
     await _marcar(true);
