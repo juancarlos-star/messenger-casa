@@ -143,7 +143,7 @@ class _Grabaciones extends State<Grabaciones> {
               leading: Icon(widget.video ? Icons.videocam : Icons.graphic_eq),
               title: Text(fecha(n)),
               trailing: const Icon(Icons.play_arrow),
-              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => VisorVideo({'url': '/api/grabaciones/ver/$n'}))),
+              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => VisorVideo({'url': '/api/grabaciones/ver/$n', 'name': '${widget.video ? 'Videollamada' : 'Llamada'} ${fecha(n)}'}))),
             ),
         ]),
       );

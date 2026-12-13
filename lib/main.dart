@@ -1607,6 +1607,8 @@ class _Chat extends State<Chat> {
     final nombre = '${contacto['display_name']}';
     final todos = <Map>[...mensajes.cast<Map>(), ...locales]..sort((a, b) => (a['created_at'] as int).compareTo(b['created_at'] as int));
     final campo = OutlineInputBorder(borderSide: BorderSide.none, borderRadius: BorderRadius.circular(4));
+    // Alto de la fila de hora, wifi y notificaciones. Se mide aquí, fuera de SafeArea (dentro ya vale 0)
+    final altoBarra = MediaQuery.of(context).viewPadding.top;
     return PopScope(
       canPop: !buscando,
       onPopInvokedWithResult: (hecho, _) {
@@ -1622,7 +1624,6 @@ class _Chat extends State<Chat> {
           body: SafeArea(
             child: LayoutBuilder(builder: (context, caja) {
               final s = caja.maxWidth / 756; // medidas sobre el fondo de 756 x 1344
-              final altoBarra = MediaQuery.of(context).padding.top; // fila de hora, wifi y notificaciones
               Widget arriba(double x, double y, double w, double h, Widget c) =>
                   Positioned(left: x * s, top: y * s, width: w * s, height: h * s, child: c);
               Widget abajo(double x, double b, double w, double h, Widget c) =>
@@ -1861,6 +1862,13 @@ class Visor extends StatelessWidget {
       );
 }
 
+// 75 segundos -> 1:15 ; 3725 segundos -> 1:02:05
+String _tiempo(Duration d) {
+  String dos(int n) => n.toString().padLeft(2, '0');
+  final h = d.inHours, mi = d.inMinutes.remainder(60), se = d.inSeconds.remainder(60);
+  return h > 0 ? '$h:${dos(mi)}:${dos(se)}' : '$mi:${dos(se)}';
+}
+
 class VisorVideo extends StatefulWidget {
   final Map f;
   const VisorVideo(this.f, {super.key});
@@ -1905,7 +1913,14 @@ class _VisorVideo extends State<VisorVideo> {
                 ? const Center(child: CircularProgressIndicator())
                 : Column(children: [
                     Expanded(child: Center(child: AspectRatio(aspectRatio: c.value.aspectRatio, child: VideoPlayer(c)))),
-                    VideoProgressIndicator(c, allowScrubbing: true, padding: const EdgeInsets.all(12)),
+                    VideoProgressIndicator(c, allowScrubbing: true, padding: const EdgeInsets.fromLTRB(12, 12, 12, 4)),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                        Text(_tiempo(c.value.position), style: const TextStyle(color: Colors.white, fontSize: 14)),
+                        Text(_tiempo(c.value.duration), style: const TextStyle(color: Colors.white70, fontSize: 14)),
+                      ]),
+                    ),
                     IconButton(
                         icon: Icon(c.value.isPlaying ? Icons.pause : Icons.play_arrow, color: Colors.white, size: 40),
                         onPressed: () => c.value.isPlaying ? c.pause() : c.play()),
