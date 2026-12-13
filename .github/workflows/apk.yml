@@ -7,13 +7,14 @@ on:
   workflow_dispatch:
 # Si llegan varios cambios seguidos, solo se compila el último (el resto se cancela)
 concurrency:
-  group: apk
+  group: apk-2
   cancel-in-progress: true
 permissions:
   contents: write
 jobs:
   apk:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - name: Quitar los .webp antiguos de los guiños (ya no se usan)
