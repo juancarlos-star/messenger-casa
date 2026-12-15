@@ -279,7 +279,7 @@ class Avatar extends StatelessWidget {
   }
 }
 
-// ---------- Inicio de sesión ----------
+// ---------- Inicio de sesión y registro ----------
 class Entrar extends StatefulWidget {
   const Entrar({super.key});
   @override
@@ -290,6 +290,10 @@ class _Entrar extends State<Entrar> {
   final usuario = TextEditingController(), clave = TextEditingController(), nombre = TextEditingController(), codigo = TextEditingController();
   bool ocupado = false, nuevo = false, recordarme = false, recordarClave = false, auto = true;
   String estado = 'available';
+
+  static const _enlace = Color(0xFF0066CC);
+  static const _textoOscuro = Color(0xFF1E1E1E);
+  static const _bordeCaja = Color(0xFF9DB2CC);
 
   @override
   void initState() {
@@ -336,56 +340,260 @@ class _Entrar extends State<Entrar> {
     }
   }
 
-  Widget campo(String t, TextEditingController c, [bool oculto = false]) => Padding(
-        padding: const EdgeInsets.only(top: 8),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(t),
-          TextField(controller: c, obscureText: oculto, autocorrect: false, decoration: const InputDecoration(isDense: true, filled: true, fillColor: Colors.white, border: OutlineInputBorder())),
+  Future<void> estadoServidor() async {
+    try {
+      final r = await http.get(Uri.parse('https://$host/health')).timeout(const Duration(seconds: 10));
+      if (mounted) aviso(context, r.statusCode == 200 ? 'Servicio funcionando' : 'Servicio con problemas');
+    } catch (_) {
+      if (mounted) aviso(context, 'No hay conexión con el servidor');
+    }
+  }
+
+  // ----- piezas con el aspecto de la ventana de Windows Live Messenger (medidas sobre el fondo de 756 x 1344) -----
+  TextStyle _txt(double s, {Color color = _textoOscuro, FontWeight? peso}) => TextStyle(fontSize: 23 * s, color: color, fontWeight: peso);
+
+  Widget _enlaceTexto(double s, String t, VoidCallback f) => GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: f,
+        child: Padding(padding: EdgeInsets.symmetric(vertical: 8 * s, horizontal: 4 * s), child: Text(t, style: _txt(s, color: _enlace))),
+      );
+
+  Widget _caja(double s, TextEditingController c, String pista, {bool oculto = false, bool flecha = false, TextInputAction? accion, VoidCallback? alEnviar}) {
+    final borde = OutlineInputBorder(borderRadius: BorderRadius.circular(2), borderSide: const BorderSide(color: _bordeCaja));
+    return SizedBox(
+      height: 62 * s,
+      child: TextField(
+        controller: c,
+        obscureText: oculto,
+        autocorrect: false,
+        enableSuggestions: false,
+        textAlignVertical: TextAlignVertical.center,
+        textInputAction: accion,
+        onSubmitted: alEnviar == null ? null : (_) => alEnviar?.call(),
+        style: _txt(s),
+        decoration: InputDecoration(
+          isDense: true,
+          filled: true,
+          fillColor: Colors.white,
+          hintText: pista,
+          hintStyle: TextStyle(fontSize: 22 * s, fontStyle: FontStyle.italic, color: const Color(0xFF8C8C8C)),
+          contentPadding: EdgeInsets.symmetric(horizontal: 14 * s),
+          suffixIcon: flecha ? Icon(Icons.arrow_drop_down, size: 30 * s, color: const Color(0xFF3C3C3C)) : null,
+          suffixIconConstraints: BoxConstraints(minWidth: 40 * s, minHeight: 0),
+          border: borde,
+          enabledBorder: borde,
+          focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(2), borderSide: const BorderSide(color: Color(0xFF4C92D8), width: 1.3)),
+        ),
+      ),
+    );
+  }
+
+  Widget _marca(double s, String t, bool v, void Function(bool) f) => InkWell(
+        onTap: () => setState(() => f(!v)),
+        child: SizedBox(
+          height: 56 * s,
+          child: Row(children: [
+            Container(
+              width: 26 * s,
+              height: 26 * s,
+              decoration: BoxDecoration(color: Colors.white, border: Border.all(color: const Color(0xFF8E9BAB)), borderRadius: BorderRadius.circular(2)),
+              child: v ? Icon(Icons.check, size: 22 * s, color: const Color(0xFF2A6EBB)) : null,
+            ),
+            SizedBox(width: 12 * s),
+            Expanded(child: Text(t, style: _txt(s))),
+          ]),
+        ),
+      );
+
+  Widget _punto(double s, String e) => Container(
+        width: 18 * s,
+        height: 18 * s,
+        decoration: BoxDecoration(color: colorEstado(e), borderRadius: BorderRadius.circular(4 * s), border: Border.all(color: Colors.white54)),
+      );
+
+  Widget _filaEstado(double s) => SizedBox(
+        height: 56 * s,
+        child: Row(children: [
+          Text('Iniciar sesión como: ', style: _txt(s)),
+          DropdownButtonHideUnderline(
+            child: DropdownButton<String>(
+              value: estado,
+              isDense: true,
+              iconSize: 30 * s,
+              style: _txt(s),
+              items: [
+                for (final e in estados.entries)
+                  DropdownMenuItem(value: e.key, child: Row(mainAxisSize: MainAxisSize.min, children: [_punto(s, e.key), SizedBox(width: 8 * s), Text(e.value)])),
+              ],
+              selectedItemBuilder: (_) => [
+                for (final e in estados.entries) Row(mainAxisSize: MainAxisSize.min, children: [_punto(s, e.key), SizedBox(width: 8 * s), Text(e.value)]),
+              ],
+              onChanged: (v) => setState(() => estado = v!),
+            ),
+          ),
         ]),
       );
 
-  Widget casilla(String t, bool v, void Function(bool) f) => CheckboxListTile(
-      dense: true, contentPadding: EdgeInsets.zero, controlAffinity: ListTileControlAffinity.leading, title: Text(t), value: v, onChanged: (x) => setState(() => f(x!)));
+  Widget _botonImagen(double s, String img, String texto, VoidCallback? f, double ancho) => Semantics(
+        button: true,
+        label: texto,
+        child: GestureDetector(
+          onTap: f,
+          child: Opacity(opacity: f == null ? .55 : 1, child: Image.asset('assets/imagenes/$img.png', width: ancho * s, fit: BoxFit.contain)),
+        ),
+      );
 
-  Widget enlace(String t, VoidCallback f) => TextButton(onPressed: f, child: Text(t));
+  Widget _fondo(double s, String img) => Positioned.fill(
+        child: Image.asset('assets/imagenes/$img.jpg',
+            scale: 1 / s, fit: BoxFit.fill, centerSlice: Rect.fromLTRB(40 * s, 640 * s, 716 * s, 1000 * s)),
+      );
 
-  @override
-  Widget build(BuildContext context) => Scaffold(
-        body: Container(
-          decoration: fondoAero,
-          child: SafeArea(
-            child: ListView(padding: const EdgeInsets.symmetric(horizontal: 36, vertical: 24), children: [
-              const Center(child: Avatar('', 0, 120, 'available')),
-              if (nuevo) campo('Tu nombre:', nombre),
-              campo('Usuario:', usuario),
-              campo('Contraseña:', clave, true),
-              if (nuevo) campo('Código de invitación:', codigo),
-              Row(children: [
-                const Text('Estado:  '),
-                DropdownButton<String>(
-                    value: estado,
-                    items: [for (final s in estados.entries) DropdownMenuItem(value: s.key, child: Text(s.value))],
-                    onChanged: (v) => setState(() => estado = v!)),
-              ]),
-              casilla('Recordarme', recordarme, (v) => recordarme = v),
-              casilla('Recordar mi contraseña', recordarClave, (v) => recordarClave = v),
-              casilla('Iniciar sesión automáticamente', auto, (v) => auto = v),
-              Center(child: OutlinedButton(onPressed: ocupado ? null : entrar, child: Text(ocupado ? 'Conectando...' : nuevo ? 'Crear cuenta' : 'Iniciar sesión'))),
-              const SizedBox(height: 24),
-              enlace('¿Olvidaste tu contraseña?', () => aviso(context, 'Pide al administrador que te la cambie.')),
-              enlace('Estado del servicio', () async {
-                try {
-                  final r = await http.get(Uri.parse('https://$host/health')).timeout(const Duration(seconds: 10));
-                  if (context.mounted) aviso(context, r.statusCode == 200 ? 'Servicio funcionando' : 'Servicio con problemas');
-                } catch (_) {
-                  if (context.mounted) aviso(context, 'No hay conexión con el servidor');
-                }
-              }),
-              enlace(nuevo ? 'Ya tengo cuenta' : 'Obtener una cuenta nueva', () => setState(() => nuevo = !nuevo)),
+  Widget _etiquetaCaja(double s, String etiqueta, Widget caja) => Padding(
+        padding: EdgeInsets.only(bottom: 16 * s),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Padding(padding: EdgeInsets.only(bottom: 6 * s), child: Text(etiqueta, style: _txt(s))),
+          caja,
+        ]),
+      );
+
+  Widget _ventanaIniciar(double s, double alto) => Stack(clipBehavior: Clip.none, children: [
+        _fondo(s, 'fondo_login'),
+        // "¿No tienes una?" ya viene escrito en el fondo; aquí va el enlace
+        Positioned(
+          left: 0,
+          right: 0,
+          top: 606 * s,
+          child: Center(child: _enlaceTexto(s, 'Registrarse.', () => setState(() => nuevo = true))),
+        ),
+        Positioned(
+          left: 95 * s,
+          right: 95 * s,
+          top: 676 * s,
+          child: Container(
+            padding: EdgeInsets.fromLTRB(24 * s, 22 * s, 24 * s, 12 * s),
+            decoration: BoxDecoration(color: Colors.white, border: Border.all(color: const Color(0xFFD3DCE8))),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              _caja(s, usuario, 'Usuario', flecha: true, accion: TextInputAction.next),
+              SizedBox(height: 18 * s),
+              _caja(s, clave, 'Escribe tu contraseña', oculto: true, accion: TextInputAction.done, alEnviar: ocupado ? null : entrar),
+              SizedBox(height: 14 * s),
+              _filaEstado(s),
+              _marca(s, 'Recordar mi cuenta', recordarme, (v) => recordarme = v),
+              _marca(s, 'Recordar mi contraseña', recordarClave, (v) => recordarClave = v),
+              _marca(s, 'Iniciar sesión automáticamente', auto, (v) => auto = v),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: _enlaceTexto(s, '¿Olvidaste la contraseña?', () => aviso(context, 'Pide al administrador que te la cambie.')),
+              ),
             ]),
           ),
         ),
-      );
+        Positioned(
+          left: 0,
+          right: 0,
+          top: 1176 * s,
+          child: Column(children: [
+            _botonImagen(s, 'btn_iniciar_sesion', 'Iniciar sesión', ocupado ? null : entrar, 250),
+            if (ocupado) Padding(padding: EdgeInsets.only(top: 6 * s), child: Text('Conectando...', style: _txt(s))),
+          ]),
+        ),
+        Positioned(
+          left: 24 * s,
+          bottom: 22 * s,
+          child: Row(children: [
+            _enlaceTexto(s, 'Declaración de privacidad', () => aviso(context, 'Esta aplicación es de uso privado y familiar.')),
+            Container(width: 1, height: 24 * s, color: const Color(0xFF9AA8B8)),
+            _enlaceTexto(s, 'Estado del servidor', estadoServidor),
+          ]),
+        ),
+      ]);
+
+  Widget _ventanaRegistrar(double s, double alto) => Stack(clipBehavior: Clip.none, children: [
+        _fondo(s, 'fondo_registro'),
+        // Botón para volver a la ventana de iniciar sesión
+        Positioned(
+          left: 30 * s,
+          top: 96 * s,
+          child: Tooltip(
+            message: 'Volver a iniciar sesión',
+            child: GestureDetector(
+              onTap: ocupado ? null : () => setState(() => nuevo = false),
+              child: Container(
+                width: 70 * s,
+                height: 70 * s,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFFFFFFFF), Color(0xFFCFE3F5)]),
+                  border: Border.all(color: const Color(0xFF5A8DBE), width: 1.5),
+                  boxShadow: const [BoxShadow(color: Color(0x55000000), blurRadius: 4, offset: Offset(0, 2))],
+                ),
+                child: Icon(Icons.arrow_back_rounded, size: 42 * s, color: const Color(0xFF2A6EBB)),
+              ),
+            ),
+          ),
+        ),
+        Positioned(
+          left: 95 * s,
+          right: 95 * s,
+          top: 596 * s,
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            _etiquetaCaja(s, 'Tu nombre:', _caja(s, nombre, '', accion: TextInputAction.next)),
+            _etiquetaCaja(s, 'Usuario:', _caja(s, usuario, '', accion: TextInputAction.next)),
+            _etiquetaCaja(s, 'Contraseña:', _caja(s, clave, '', oculto: true, accion: TextInputAction.next)),
+            _etiquetaCaja(s, 'Código de invitación:', _caja(s, codigo, '', accion: TextInputAction.done, alEnviar: ocupado ? null : entrar)),
+          ]),
+        ),
+        Positioned(
+          left: 0,
+          right: 0,
+          top: 1120 * s,
+          child: Column(children: [
+            _botonImagen(s, 'btn_registrar', 'Registrar', ocupado ? null : entrar, 250),
+            if (ocupado) Padding(padding: EdgeInsets.only(top: 6 * s), child: Text('Conectando...', style: _txt(s))),
+            SizedBox(height: 14 * s),
+            _enlaceTexto(s, 'Ya tengo cuenta', () => setState(() => nuevo = false)),
+          ]),
+        ),
+      ]);
+
+  @override
+  Widget build(BuildContext context) {
+    final altoBarra = MediaQuery.of(context).viewPadding.top;
+    return PopScope(
+      canPop: !nuevo,
+      onPopInvokedWithResult: (hecho, _) {
+        if (!hecho) setState(() => nuevo = false);
+      },
+      child: AnnotatedRegion<SystemUiOverlayStyle>(
+        value: const SystemUiOverlayStyle(
+            statusBarColor: Colors.transparent,
+            statusBarIconBrightness: Brightness.dark,
+            statusBarBrightness: Brightness.light,
+            systemNavigationBarColor: Color(0xFFD0EBF6),
+            systemNavigationBarIconBrightness: Brightness.dark),
+        child: Scaffold(
+          backgroundColor: const Color(0xFFD0EBF6),
+          body: Column(children: [
+            Container(height: altoBarra, color: const Color(0xFFBBD4EA)),
+            Expanded(
+              child: SafeArea(
+                top: false,
+                child: LayoutBuilder(builder: (context, caja) {
+                  final s = caja.maxWidth / 756; // medidas sobre el fondo de 756 x 1344
+                  final minimo = 1344 * s;
+                  final alto = caja.maxHeight > minimo ? caja.maxHeight : minimo;
+                  return SingleChildScrollView(
+                    keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+                    child: SizedBox(width: caja.maxWidth, height: alto, child: nuevo ? _ventanaRegistrar(s, alto) : _ventanaIniciar(s, alto)),
+                  );
+                }),
+              ),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
 }
 
 Future<bool> confirmarSalida(BuildContext context, String nombre) async =>
@@ -776,7 +984,7 @@ class _Contactos extends State<Contactos> {
       child: Padding(
         padding: const EdgeInsets.fromLTRB(18, 4, 4, 4),
         child: Row(children: [
-          c['group'] == true ? Image.asset('assets/imagenes/grupo.png', width: 26, height: 26) : IconoEstado(estado),
+          c['group'] == true ? Image.asset('assets/imagenes/grupos.png', width: 28, height: 26, fit: BoxFit.contain, filterQuality: FilterQuality.medium) : IconoEstado(estado),
           const SizedBox(width: 8),
           Expanded(
             child: Text.rich(
@@ -1744,7 +1952,7 @@ class _Chat extends State<Chat> {
 
   Widget botonEnviar() => InkWell(
         onTap: subiendo ? null : enviar,
-        child: Opacity(opacity: subiendo ? .4 : 1, child: Image.asset('assets/imagenes/ch_enviar.png', fit: BoxFit.fill)),
+        child: Opacity(opacity: subiendo ? .4 : 1, child: Image.asset('assets/imagenes/ch_enviar.png', fit: BoxFit.contain, filterQuality: FilterQuality.medium)),
       );
 
   @override
