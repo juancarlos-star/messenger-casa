@@ -8,6 +8,12 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.*
 import android.graphics.drawable.Icon
+import android.media.AudioAttributes
+import android.media.AudioFormat
+import android.media.AudioManager
+import android.media.AudioTrack
+import android.media.SoundPool
+import android.os.SystemClock
 import android.net.Uri
 import android.os.Build
 import android.os.Handler
@@ -35,12 +41,32 @@ object Emergente {
     private var actual: View? = null
     private var ultimoTexto = ""
     private var ultimaVez = 0L
+    private var ultimoDeApp = false
 
     private fun puede(c: Context) = Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(c)
 
-    fun pedirPermiso(a: Activity) {
-        if (puede(a)) return
-        a.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + a.packageName)))
+    private fun abrir(a: Activity, i: Intent): Boolean = try {
+        a.startActivity(i)
+        true
+    } catch (_: Exception) {
+        false
+    }
+
+    // Abre la pantalla de Android de cada permiso
+    fun ajuste(a: Activity, cual: String): Any {
+        val paquete = Uri.parse("package:" + a.packageName)
+        val detalles = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, paquete)
+        val marca = Build.MANUFACTURER.lowercase()
+        val xiaomi = marca.contains("xiaomi") || marca.contains("redmi") || marca.contains("poco")
+        if (cual == "info") return mapOf("superponer" to puede(a), "xiaomi" to xiaomi)
+        val i = when (cual) {
+            "superponer" -> Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, paquete)
+            "segundo" -> Intent("miui.intent.action.APP_PERM_EDITOR")
+                .setClassName("com.miui.securitycenter", "com.miui.permcenter.permissions.PermissionsEditorActivity")
+                .putExtra("extra_pkgname", a.packageName)
+            else -> Intent().setClassName("com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity")
+        }
+        return abrir(a, i) || abrir(a, detalles)
     }
 
     private fun bajar(ruta: String, token: String): ByteArray {
@@ -53,36 +79,64 @@ object Emergente {
 
     // Busca al remitente (por usuario o por nombre) y pinta la ventana
     fun mostrar(c: Context, usuario: String?, titulo: String?, texto: String) {
+        var repetida = false
         synchronized(this) {
             val ahora = System.currentTimeMillis()
-            if (texto == ultimoTexto && ahora - ultimaVez < 6000) return
-            ultimoTexto = texto
-            ultimaVez = ahora
+            val deApp = usuario != null
+            // El mismo mensaje puede llegar por la app y por Google: solo una ventana
+            repetida = texto == ultimoTexto && deApp != ultimoDeApp && ahora - ultimaVez < 6000
+            if (!repetida) {
+                ultimoTexto = texto
+                ultimaVez = ahora
+                ultimoDeApp = deApp
+            }
         }
-        if (!puede(c)) return
+        if (repetida || !puede(c)) {
+            if (usuario != null) Sonido.tocar(c, "mensaje") {}
+            return
+        }
         thread {
             var nombre = titulo ?: usuario ?: "Messenger"
             var foto: Bitmap? = null
-            try {
-                val token = c.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE).getString("flutter.token", "") ?: ""
-                val lista = JSONArray(String(bajar("contacts", token)))
-                for (i in 0 until lista.length()) {
-                    val x = lista.getJSONObject(i)
-                    val n = x.optString("display_name")
-                    val es = if (usuario != null) x.optString("username") == usuario else n.isNotEmpty() && (titulo ?: "").startsWith(n)
-                    if (!es) continue
-                    if (usuario != null) nombre = n
-                    val v = x.optInt("avatar", 0)
-                    if (v > 0) {
-                        val datos = bajar("avatar/" + x.optString("username") + "?v=" + v, token)
-                        foto = BitmapFactory.decodeByteArray(datos, 0, datos.size)
-                    }
-                    break
-                }
+            val token = c.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE).getString("flutter.token", "") ?: ""
+            val guardados = java.io.File(c.filesDir, "contactos.json")
+            fun actualizar() = try {
+                guardados.writeBytes(bajar("contacts", token))
             } catch (_: Exception) {
             }
+            // Primero lo guardado en el móvil, para que la ventana salga sin esperar a internet
+            fun buscar(): Boolean {
+                try {
+                    val lista = JSONArray(guardados.readText())
+                    for (i in 0 until lista.length()) {
+                        val x = lista.getJSONObject(i)
+                        val n = x.optString("display_name")
+                        val es = if (usuario != null) x.optString("username") == usuario else n.isNotEmpty() && (titulo ?: "").startsWith(n)
+                        if (!es) continue
+                        if (usuario != null) nombre = n
+                        val v = x.optInt("avatar", 0)
+                        if (v > 0) {
+                            val u = x.optString("username")
+                            val f = java.io.File(c.filesDir, "foto_" + u + "_" + v)
+                            if (!f.exists()) f.writeBytes(bajar("avatar/$u?v=$v", token))
+                            foto = BitmapFactory.decodeFile(f.path)
+                        }
+                        return true
+                    }
+                } catch (_: Exception) {
+                }
+                return false
+            }
+            val estaba = buscar()
+            if (!estaba) {
+                actualizar()
+                buscar()
+            }
             val imagen = dibujar(c, nombre, texto, foto)
-            principal.post { enPantalla(c, imagen) }
+            principal.post {
+                if (usuario != null) Sonido.tocar(c, "mensaje") { enPantalla(c, imagen) } else enPantalla(c, imagen)
+            }
+            if (estaba) actualizar()
         }
     }
 
@@ -185,6 +239,64 @@ object Emergente {
                 .build()
             nm.notify(n.tag, n.id, nueva)
         }
+    }
+}
+
+// Sonidos cargados en memoria. Si el audio está "dormido" se despierta antes,
+// para que no se corte el principio; "alSonar" se ejecuta justo al empezar.
+object Sonido {
+    private val principal = Handler(Looper.getMainLooper())
+    private var pool: SoundPool? = null
+    private val ids = HashMap<String, Int>()
+    private val listos = HashSet<Int>()
+    private var ultimo = 0L
+
+    private val atributos = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).build()
+
+    private fun cargar(c: Context) {
+        if (pool != null) return
+        val p = SoundPool.Builder().setMaxStreams(3).setAudioAttributes(atributos).build()
+        p.setOnLoadCompleteListener { _, id, _ -> listos.add(id) }
+        ids["mensaje"] = p.load(c.applicationContext, R.raw.mensaje, 1)
+        ids["zumbido"] = p.load(c.applicationContext, R.raw.zumbido, 1)
+        pool = p
+    }
+
+    // Casi silencio durante un segundo: abre la salida de audio (altavoz o auriculares)
+    private fun despertar() {
+        try {
+            val datos = ShortArray(44100) { (if (it % 2 == 0) 1 else -1).toShort() }
+            val t = AudioTrack(atributos,
+                AudioFormat.Builder().setSampleRate(44100).setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                    .setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build(),
+                datos.size * 2, AudioTrack.MODE_STATIC, AudioManager.AUDIO_SESSION_ID_GENERATE)
+            t.write(datos, 0, datos.size)
+            t.play()
+            principal.postDelayed({ t.release() }, 1200)
+        } catch (_: Exception) {
+        }
+    }
+
+    fun tocar(c: Context, nombre: String, alSonar: () -> Unit) {
+        cargar(c)
+        val id = ids[nombre]
+        if (id == null) {
+            alSonar()
+            return
+        }
+        val dormido = SystemClock.elapsedRealtime() - ultimo > 2500
+        if (dormido) despertar()
+        var intentos = 0
+        fun lanzar() {
+            if (id !in listos && intentos++ < 40) {
+                principal.postDelayed({ lanzar() }, 25)
+                return
+            }
+            pool?.play(id, 1f, 1f, 1, 0, 1f)
+            ultimo = SystemClock.elapsedRealtime()
+            alSonar()
+        }
+        principal.postDelayed({ lanzar() }, if (dormido) 450L else 0L)
     }
 }
 
