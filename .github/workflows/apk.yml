@@ -102,9 +102,12 @@ jobs:
                           res.success(true)
                           return@setMethodCallHandler
                       }
-                      if (llamada.method == "permisoEmergente") {
-                          Emergente.pedirPermiso(this)
-                          res.success(true)
+                      if (llamada.method == "sonido") {
+                          Sonido.tocar(applicationContext, llamada.arguments as String) { res.success(true) }
+                          return@setMethodCallHandler
+                      }
+                      if (llamada.method == "ajuste") {
+                          res.success(Emergente.ajuste(this, llamada.arguments as String))
                           return@setMethodCallHandler
                       }
                       val i = packageManager.getLaunchIntentForPackage(llamada.arguments as String)
