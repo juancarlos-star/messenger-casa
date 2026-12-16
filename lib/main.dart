@@ -146,11 +146,17 @@ final chatsAbiertos = <String>[];
 
 // Ventana emergente estilo Live Messenger (salvo que ya estés viendo ese chat)
 void emergente(Map m) {
-  if (m['from'] == yo) return;
+  if (m['from'] == yo) {
+    sonidoNativo('mensaje');
+    return;
+  }
   final clave = '${m['group'] ?? m['from']}';
   final estadoApp = WidgetsBinding.instance.lifecycleState;
   final visible = estadoApp == null || estadoApp == AppLifecycleState.resumed;
-  if (visible && chatsAbiertos.isNotEmpty && chatsAbiertos.last == clave) return;
+  if (visible && chatsAbiertos.isNotEmpty && chatsAbiertos.last == clave) {
+    sonidoNativo('mensaje');
+    return;
+  }
   var t = '${m['text'] ?? ''}';
   if (t.isEmpty) t = m['file'] != null ? 'Te ha enviado un archivo.' : 'Te ha enviado un mensaje.';
   nativo.invokeMethod('emergente', {'usuario': '${m['from']}', 'texto': t}).catchError((_) => null);
@@ -174,34 +180,43 @@ void sonar(String n) {
 }
 
 // El zumbido se deja cargado para que suene al instante
-final zumbador = AudioPlayer();
-Future<int> arranqueZumbido = Future.value(0); // ms que ya lleva sonando cuando empieza
+Future<int> arranqueZumbido = Future.value(0);
 
-Future<void> prepararZumbido() async {
+Future<void> sonidoNativo(String n) => nativo.invokeMethod('sonido', n).then((_) {}).catchError((_) {});
+
+Future<int> sonarZumbido() => arranqueZumbido = sonidoNativo('zumbido').then((_) => 0);
+
+Future<void> guiaPermisos() async {
   try {
-    await zumbador.setReleaseMode(ReleaseMode.stop);
-    await zumbador.setSource(AssetSource('sonidos/zumbido.mp3'));
+    final p = await SharedPreferences.getInstance();
+    final info = await nativo.invokeMapMethod<String, dynamic>('ajuste', 'info');
+    final c = nav.currentContext;
+    if (info == null || c == null || !c.mounted) return;
+    if (info['superponer'] == true && (p.getBool('guiaPermisos') ?? false)) return;
+    Widget boton(String t, String a) => Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: FilledButton(
+              onPressed: () => sinSonido(() => nativo.invokeMethod('ajuste', a)), child: Text(t, textAlign: TextAlign.center)),
+        );
+    await showDialog(
+      context: c,
+      barrierDismissible: false,
+      builder: (d) => AlertDialog(
+        title: const Text('Activa estos permisos'),
+        content: SingleChildScrollView(
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            const Text('Pulsa cada botón, activa la opción y vuelve atrás.'),
+            boton('1. Mostrar sobre otras apps', 'superponer'),
+            if (info['xiaomi'] == true) boton('2. Ventanas emergentes en segundo plano', 'segundo'),
+            if (info['xiaomi'] == true) boton('3. Inicio automático', 'inicio'),
+          ]),
+        ),
+        actions: [TextButton(onPressed: () => Navigator.pop(d), child: const Text('Listo'))],
+      ),
+    );
+    await p.setBool('guiaPermisos', true);
   } catch (_) {}
 }
-
-// Termina cuando el sonido ya suena de verdad (no solo cuando se le ha dado la orden):
-// devuelve los ms que lleva sonando, para que el temblor vaya a la par.
-Future<int> sonarZumbido() => arranqueZumbido = () async {
-      StreamSubscription? sub;
-      try {
-        await zumbador.stop();
-        final primero = Completer<int>();
-        sub = zumbador.onPositionChanged.listen((d) {
-          if (!primero.isCompleted) primero.complete(d.inMilliseconds);
-        });
-        await zumbador.resume();
-        return await primero.future.timeout(const Duration(milliseconds: 800), onTimeout: () => 0);
-      } catch (_) {
-        return 0;
-      } finally {
-        sub?.cancel();
-      }
-    }();
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -213,12 +228,11 @@ Future<void> main() async {
   miNombre = p.getString('nombre') ?? '';
   if (!(p.getBool('auto') ?? true)) token = '';
   await iniciarPush();
-  prepararZumbido();
+  sonidoNativo('cargar');
   conectar();
   iniciarPresencia();
   eventos.stream.listen((e) {
     if (e['type'] == 'message' && !eventoEsGuino(e)) {
-      sonar('mensaje');
       emergente(e['message']);
     }
     if (e['type'] == 'buzz') sonarZumbido();
@@ -246,6 +260,7 @@ Future<void> main() async {
     builder: (c, hijo) => Listener(behavior: HitTestBehavior.translucent, onPointerDown: (_) => actividad(), child: hijo),
     home: token.isEmpty ? const Entrar() : const Contactos(),
   ));
+  WidgetsBinding.instance.addPostFrameCallback((_) => guiaPermisos());
 }
 
 // ---------- Avatar con marco de cristal (el color indica el estado) ----------
@@ -644,11 +659,6 @@ class _Contactos extends State<Contactos> {
   @override
   void initState() {
     super.initState();
-    SharedPreferences.getInstance().then((p) async {
-      if (p.getBool('pidioEmergente') ?? false) return;
-      await p.setBool('pidioEmergente', true);
-      await sinSonido(() => nativo.invokeMethod('permisoEmergente').catchError((_) => null));
-    });
     sub = eventos.stream.listen((e) {
       if (['message', 'read', 'presence', 'hello', 'group'].contains(e['type'])) cargar();
       if (e['type'] == 'hello') registrarPush(pedirPermiso: false); // reintenta al reconectar
