@@ -84,9 +84,29 @@ jobs:
                   canal("zumbidos", "Zumbidos", R.raw.zumbido)
               }
 
+              override fun onResume() {
+                  super.onResume()
+                  Emergente.appVisible = true
+              }
+
+              override fun onPause() {
+                  Emergente.appVisible = false
+                  super.onPause()
+              }
+
               override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
                   super.configureFlutterEngine(flutterEngine)
                   MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "msn/apps").setMethodCallHandler { llamada, res ->
+                      if (llamada.method == "emergente") {
+                          Emergente.mostrar(applicationContext, llamada.argument<String>("usuario"), null, llamada.argument<String>("texto") ?: "")
+                          res.success(true)
+                          return@setMethodCallHandler
+                      }
+                      if (llamada.method == "permisoEmergente") {
+                          Emergente.pedirPermiso(this)
+                          res.success(true)
+                          return@setMethodCallHandler
+                      }
                       val i = packageManager.getLaunchIntentForPackage(llamada.arguments as String)
                       if (i != null) startActivity(i)
                       res.success(i != null)
@@ -143,6 +163,16 @@ jobs:
           cp assets/imagenes/icono_aviso.png $R/drawable-xxxhdpi/ic_aviso.png
           echo '<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android"><background android:drawable="@android:color/white"/><foreground android:drawable="@mipmap/ic_frente"/></adaptive-icon>' > $R/mipmap-anydpi-v26/ic_launcher.xml
           sed -i 's|</application>|    <meta-data android:name="com.google.firebase.messaging.default_notification_icon" android:resource="@drawable/ic_aviso"/>\n    </application>|' $M
+      - name: Ventana emergente estilo Live Messenger
+        run: |
+          R=android/app/src/main/res
+          M=android/app/src/main/AndroidManifest.xml
+          mkdir -p $R/drawable-nodpi $R/values
+          cp nativo/emergente_fondo.png nativo/emergente_usuario.png nativo/aviso_color.png $R/drawable-nodpi/
+          cp nativo/Emergente.kt android/app/src/main/kotlin/xyz/jctecnologia/msn_casa/
+          echo '<resources><color name="aviso_verde">#2FA84F</color></resources>' > $R/values/aviso_color.xml
+          sed -i 's|<application|<uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>\n    <application|' $M
+          sed -i 's|</application>|    <receiver android:name=".ReceptorEmergente" android:exported="true" android:permission="com.google.android.c2dm.permission.SEND"><intent-filter android:priority="-10"><action android:name="com.google.android.c2dm.intent.RECEIVE"/></intent-filter></receiver>\n    <meta-data android:name="com.google.firebase.messaging.default_notification_color" android:resource="@color/aviso_verde"/>\n    </application>|' $M
       - name: Bloquear en vertical
         run: |
           M=android/app/src/main/AndroidManifest.xml
