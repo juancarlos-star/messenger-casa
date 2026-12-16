@@ -18,6 +18,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.provider.Settings
 import android.text.Layout
 import android.text.StaticLayout
@@ -52,13 +53,29 @@ object Emergente {
         false
     }
 
+    // true si la batería de la app está en "Sin restricciones"
+    private fun sinRestriccion(c: Context): Boolean =
+        Build.VERSION.SDK_INT < 23 || (c.getSystemService(Context.POWER_SERVICE) as PowerManager).isIgnoringBatteryOptimizations(c.packageName)
+
+    // Primero el aviso de Android "permitir sin restricciones"; si ya está, la pantalla de batería de la marca o los detalles de la app
+    private fun pedirBateria(a: Activity, paquete: Uri, detalles: Intent, xiaomi: Boolean): Boolean {
+        if (!sinRestriccion(a) && abrir(a, Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, paquete))) return true
+        if (xiaomi) {
+            val x = Intent().setClassName("com.miui.powerkeeper", "com.miui.powerkeeper.ui.HiddenAppsConfigActivity")
+                .putExtra("package_name", a.packageName)
+            if (abrir(a, x)) return true
+        }
+        return abrir(a, detalles)
+    }
+
     // Abre la pantalla de Android de cada permiso
     fun ajuste(a: Activity, cual: String): Any {
         val paquete = Uri.parse("package:" + a.packageName)
         val detalles = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, paquete)
         val marca = Build.MANUFACTURER.lowercase()
         val xiaomi = marca.contains("xiaomi") || marca.contains("redmi") || marca.contains("poco")
-        if (cual == "info") return mapOf("superponer" to puede(a), "xiaomi" to xiaomi)
+        if (cual == "info") return mapOf("superponer" to puede(a), "xiaomi" to xiaomi, "bateria" to sinRestriccion(a))
+        if (cual == "bateria") return pedirBateria(a, paquete, detalles, xiaomi)
         val i = when (cual) {
             "superponer" -> Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, paquete)
             "segundo" -> Intent("miui.intent.action.APP_PERM_EDITOR")
