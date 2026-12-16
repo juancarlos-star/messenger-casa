@@ -141,6 +141,20 @@ PreferredSizeWidget barra(String titulo, [List<Widget>? acciones]) => AppBar(
     );
 
 AppLifecycleListener? ciclo;
+const nativo = MethodChannel('msn/apps');
+final chatsAbiertos = <String>[];
+
+// Ventana emergente estilo Live Messenger (salvo que ya estés viendo ese chat)
+void emergente(Map m) {
+  if (m['from'] == yo) return;
+  final clave = '${m['group'] ?? m['from']}';
+  final estadoApp = WidgetsBinding.instance.lifecycleState;
+  final visible = estadoApp == null || estadoApp == AppLifecycleState.resumed;
+  if (visible && chatsAbiertos.isNotEmpty && chatsAbiertos.last == clave) return;
+  var t = '${m['text'] ?? ''}';
+  if (t.isEmpty) t = m['file'] != null ? 'Te ha enviado un archivo.' : 'Te ha enviado un mensaje.';
+  nativo.invokeMethod('emergente', {'usuario': '${m['from']}', 'texto': t}).catchError((_) => null);
+}
 bool enSelector = false;
 
 // Al elegir una foto o un archivo la app sale y vuelve: no debe sonar "abrir" en ese caso.
@@ -203,7 +217,10 @@ Future<void> main() async {
   conectar();
   iniciarPresencia();
   eventos.stream.listen((e) {
-    if (e['type'] == 'message' && !eventoEsGuino(e)) sonar('mensaje');
+    if (e['type'] == 'message' && !eventoEsGuino(e)) {
+      sonar('mensaje');
+      emergente(e['message']);
+    }
     if (e['type'] == 'buzz') sonarZumbido();
   });
   ciclo = AppLifecycleListener(onShow: () {
@@ -627,6 +644,11 @@ class _Contactos extends State<Contactos> {
   @override
   void initState() {
     super.initState();
+    SharedPreferences.getInstance().then((p) async {
+      if (p.getBool('pidioEmergente') ?? false) return;
+      await p.setBool('pidioEmergente', true);
+      await sinSonido(() => nativo.invokeMethod('permisoEmergente').catchError((_) => null));
+    });
     sub = eventos.stream.listen((e) {
       if (['message', 'read', 'presence', 'hello', 'group'].contains(e['type'])) cargar();
       if (e['type'] == 'hello') registrarPush(pedirPermiso: false); // reintenta al reconectar
@@ -1381,6 +1403,7 @@ class _Chat extends State<Chat> {
       }
     });
     alVolver = AppLifecycleListener(onResume: cargar);
+    chatsAbiertos.add(otro);
     EstiloTexto.cargar().then((_) {
       if (mounted) setState(() {});
     });
@@ -1391,6 +1414,7 @@ class _Chat extends State<Chat> {
   void dispose() {
     sub?.cancel();
     alVolver?.dispose();
+    chatsAbiertos.remove(otro);
     apagar?.cancel();
     temblor?.cancel();
     guinoTimer?.cancel();
@@ -1567,6 +1591,24 @@ class _Chat extends State<Chat> {
     }
   }
 
+  Future<void> camara(bool video) async {
+    try {
+      final x = await sinSonido(() => video
+          ? ImagePicker().pickVideo(source: ImageSource.camera, maxDuration: const Duration(minutes: 3))
+          : ImagePicker().pickImage(source: ImageSource.camera, maxWidth: 1920, maxHeight: 1920, imageQuality: 85));
+      if (x == null) return;
+      final n = await x.length();
+      if (!mounted) return;
+      if (n > maxMb * 1024 * 1024) {
+        aviso(context, 'El archivo supera los $maxMb MB. Graba un vídeo más corto.');
+        return;
+      }
+      setState(() => pend = {'path': x.path, 'name': x.name, 'size': n, 'kind': video ? 'video' : 'image'});
+    } catch (e) {
+      if (mounted) aviso(context, e);
+    }
+  }
+
   void menuAdjuntar() => showModalBottomSheet(
         context: context,
         builder: (ctx) => SafeArea(
@@ -1577,6 +1619,22 @@ class _Chat extends State<Chat> {
               onTap: () {
                 Navigator.pop(ctx);
                 adjuntar(FileType.media);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.photo_camera),
+              title: const Text('Tomar foto'),
+              onTap: () {
+                Navigator.pop(ctx);
+                camara(false);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.videocam),
+              title: const Text('Grabar vídeo'),
+              onTap: () {
+                Navigator.pop(ctx);
+                camara(true);
               },
             ),
             ListTile(
@@ -1919,6 +1977,38 @@ class _Chat extends State<Chat> {
     }
   }
 
+  // Barra deslizadora: la lista va invertida (posición 0 = abajo del todo)
+  Widget barraScroll(double s) => LayoutBuilder(builder: (_, c) {
+        final alto = 36 * s * 49 / 15;
+        final libre = c.maxHeight - alto;
+        return AnimatedBuilder(
+          animation: scroll,
+          builder: (_, __) {
+            var f = 0.0;
+            if (scroll.hasClients && scroll.position.hasContentDimensions && scroll.position.maxScrollExtent > 0) {
+              f = (scroll.offset / scroll.position.maxScrollExtent).clamp(0.0, 1.0).toDouble();
+            }
+            return GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onVerticalDragUpdate: (d) {
+                if (!scroll.hasClients || libre <= 0) return;
+                final max = scroll.position.maxScrollExtent;
+                scroll.jumpTo((scroll.offset - d.delta.dy * max / libre).clamp(0.0, max).toDouble());
+              },
+              child: Stack(children: [
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  top: libre * (1 - f),
+                  height: alto,
+                  child: Image.asset('assets/imagenes/barra_scroll.png', fit: BoxFit.fill, filterQuality: FilterQuality.medium),
+                ),
+              ]),
+            );
+          },
+        );
+      });
+
   Widget panelGrabacion() {
     final min = (segundosGrab ~/ 60).toString().padLeft(2, '0');
     final seg = (segundosGrab % 60).toString().padLeft(2, '0');
@@ -2046,6 +2136,7 @@ class _Chat extends State<Chat> {
                     Expanded(child: conversacion(todos)),
                   ]),
                 ),
+                Positioned(left: 543 * s, width: 36 * s, top: 232 * s, bottom: 362 * s, child: barraScroll(s)),
                 arriba(542, 188, 40, 44, GestureDetector(behavior: HitTestBehavior.opaque, onTap: () => desplazar(200))),
                 abajo(542, 318, 40, 44, GestureDetector(behavior: HitTestBehavior.opaque, onTap: () => desplazar(-200))),
                 Positioned(
