@@ -9,6 +9,7 @@ import 'juegos.dart';
 import 'grabar.dart';
 import 'llamada.dart';
 import 'llamada_grupo.dart';
+import 'permisos.dart';
 import 'presencia.dart';
 import 'push.dart';
 import 'wlm.dart';
@@ -185,38 +186,6 @@ Future<int> arranqueZumbido = Future.value(0);
 Future<void> sonidoNativo(String n) => nativo.invokeMethod('sonido', n).then((_) {}).catchError((_) {});
 
 Future<int> sonarZumbido() => arranqueZumbido = sonidoNativo('zumbido').then((_) => 0);
-
-Future<void> guiaPermisos() async {
-  try {
-    final p = await SharedPreferences.getInstance();
-    final info = await nativo.invokeMapMethod<String, dynamic>('ajuste', 'info');
-    final c = nav.currentContext;
-    if (info == null || c == null || !c.mounted) return;
-    if (info['superponer'] == true && (p.getBool('guiaPermisos') ?? false)) return;
-    Widget boton(String t, String a) => Padding(
-          padding: const EdgeInsets.only(top: 8),
-          child: FilledButton(
-              onPressed: () => sinSonido(() => nativo.invokeMethod('ajuste', a)), child: Text(t, textAlign: TextAlign.center)),
-        );
-    await showDialog(
-      context: c,
-      barrierDismissible: false,
-      builder: (d) => AlertDialog(
-        title: const Text('Activa estos permisos'),
-        content: SingleChildScrollView(
-          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            const Text('Pulsa cada botón, activa la opción y vuelve atrás.'),
-            boton('1. Mostrar sobre otras apps', 'superponer'),
-            if (info['xiaomi'] == true) boton('2. Ventanas emergentes en segundo plano', 'segundo'),
-            if (info['xiaomi'] == true) boton('3. Inicio automático', 'inicio'),
-          ]),
-        ),
-        actions: [TextButton(onPressed: () => Navigator.pop(d), child: const Text('Listo'))],
-      ),
-    );
-    await p.setBool('guiaPermisos', true);
-  } catch (_) {}
-}
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();

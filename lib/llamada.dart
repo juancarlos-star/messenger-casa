@@ -7,6 +7,7 @@ import 'invitar.dart';
 import 'llamada_grupo.dart';
 import 'juegos.dart';
 import 'main.dart';
+import 'permisos.dart';
 
 final nav = GlobalKey<NavigatorState>();
 final candidatos = <Map>[];
@@ -98,11 +99,17 @@ class _Llamada extends State<Llamada> {
 
   Future<void> conectarMedios() async {
     try {
-      final conf = await api('GET', 'turn');
+      final falta = await sinSonido(() => permisosLlamada(widget.video));
+      if (falta != null) throw falta;
+      // Si el servidor no da los servidores TURN, se intenta igualmente con uno público de Google
+      List servidores = [{'urls': 'stun:stun.l.google.com:19302'}];
+      try {
+        servidores = (await api('GET', 'turn'))['iceServers'] as List;
+      } catch (_) {}
       medios = await navigator.mediaDevices.getUserMedia({'audio': true, 'video': widget.video ? {'facingMode': 'user'} : false});
       if (cerrada) return soltar();
       local.srcObject = medios;
-      final c = await createPeerConnection({'iceServers': conf['iceServers'], 'sdpSemantics': 'unified-plan'});
+      final c = await createPeerConnection({'iceServers': servidores, 'sdpSemantics': 'unified-plan'});
       pc = c;
       for (final t in medios!.getTracks()) {
         await c.addTrack(t, medios!);
@@ -130,7 +137,8 @@ class _Llamada extends State<Llamada> {
         await vaciar();
       }
     } catch (e) {
-      if (mounted) aviso(context, 'Error en la llamada: $e');
+      // Se explica el motivo en una ventana (antes la llamada se cerraba sin decir nada)
+      if (mounted && !cerrada) await errorLlamada(context, '$e');
       colgar();
     }
   }

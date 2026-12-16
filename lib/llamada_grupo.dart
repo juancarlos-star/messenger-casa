@@ -6,6 +6,7 @@ import 'grabar.dart';
 import 'invitar.dart';
 import 'llamada.dart';
 import 'main.dart';
+import 'permisos.dart';
 
 final _rechazadas = <String>{};
 String? mudandose; // grupo al que se está pasando desde una llamada de dos
@@ -101,7 +102,13 @@ class _LlamadaGrupo extends State<LlamadaGrupo> {
     try {
       await local.initialize();
       localListo = true;
-      ice = (await api('GET', 'turn'))['iceServers'];
+      final falta = await sinSonido(() => permisosLlamada(video));
+      if (falta != null) throw falta;
+      try {
+        ice = (await api('GET', 'turn'))['iceServers'];
+      } catch (_) {
+        ice = [{'urls': 'stun:stun.l.google.com:19302'}];
+      }
       medios = await navigator.mediaDevices.getUserMedia({
         'audio': true,
         'video': video ? {'facingMode': 'user', 'width': 480, 'height': 640, 'frameRate': 20} : false
@@ -112,7 +119,7 @@ class _LlamadaGrupo extends State<LlamadaGrupo> {
       _sala('join', widget.grupo, {'video': video});
       if (mounted) setState(() {});
     } catch (e) {
-      if (mounted) aviso(context, 'Error en la llamada: $e');
+      if (mounted && !cerrada) await errorLlamada(context, '$e');
       colgar();
     }
   }
