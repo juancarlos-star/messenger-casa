@@ -37,6 +37,8 @@ import kotlin.concurrent.thread
 
 object Emergente {
     @Volatile var appVisible = false
+    @Volatile var pendiente: String? = null
+    var alTocar: (() -> Unit)? = null
     private const val BASE = "https://msn.jctecnologia.xyz/api/"
     private val principal = Handler(Looper.getMainLooper())
     private var actual: View? = null
@@ -95,7 +97,7 @@ object Emergente {
     }
 
     // Busca al remitente (por usuario o por nombre) y pinta la ventana
-    fun mostrar(c: Context, usuario: String?, titulo: String?, texto: String) {
+    fun mostrar(c: Context, usuario: String?, titulo: String?, texto: String, chat: String? = null) {
         var repetida = false
         synchronized(this) {
             val ahora = System.currentTimeMillis()
@@ -151,7 +153,7 @@ object Emergente {
             }
             val imagen = dibujar(c, nombre, texto, foto)
             principal.post {
-                if (usuario != null) Sonido.tocar(c, "mensaje") { enPantalla(c, imagen) } else enPantalla(c, imagen)
+                if (usuario != null) Sonido.tocar(c, "mensaje") { enPantalla(c, imagen, chat ?: usuario ?: nombre) } else enPantalla(c, imagen, chat ?: usuario ?: nombre)
             }
             if (estaba) actualizar()
         }
@@ -177,7 +179,10 @@ object Emergente {
             lienzo.drawRoundRect(hueco, 14f, 14f, pincel)
         }
         val tp = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 56f; color = Color.BLACK }
-        lienzo.drawText(TextUtils.ellipsize(nombre, tp, 660f, TextUtils.TruncateAt.END).toString(), 525f, 343f, tp)
+        val negrita = TextPaint(tp).apply { typeface = android.graphics.Typeface.DEFAULT_BOLD }
+        val corto = TextUtils.ellipsize(nombre, negrita, 500f, TextUtils.TruncateAt.END).toString()
+        lienzo.drawText(corto, 525f, 343f, negrita)
+        lienzo.drawText(" dice:", 525f + negrita.measureText(corto), 343f, tp)
         lienzo.save()
         lienzo.translate(525f, 365f)
         StaticLayout.Builder.obtain(texto, 0, texto.length, tp, 670)
@@ -202,7 +207,7 @@ object Emergente {
     }
 
     // Sube desde abajo a la derecha, se queda 2 segundos y vuelve a bajar
-    private fun enPantalla(c: Context, imagen: Bitmap) {
+    private fun enPantalla(c: Context, imagen: Bitmap, destino: String) {
         val wm = c.getSystemService(Context.WINDOW_SERVICE) as WindowManager
         actual?.let { quitar(wm, it) }
         val ancho = (c.resources.displayMetrics.widthPixels * 0.72f).toInt()
@@ -223,6 +228,8 @@ object Emergente {
             if (e.action == MotionEvent.ACTION_UP) {
                 // La X (arriba a la derecha) solo cierra; el resto abre la app
                 if (!(e.x > ancho * 0.83f && e.y < alto * 0.3f)) {
+                    pendiente = destino
+                    alTocar?.invoke()
                     c.packageManager.getLaunchIntentForPackage(c.packageName)?.let {
                         c.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                     }
@@ -240,7 +247,7 @@ object Emergente {
         vista.animate().translationY(0f).setDuration(600).withEndAction {
             principal.postDelayed({
                 vista.animate().translationY(alto.toFloat()).setDuration(600).withEndAction { quitar(wm, marco) }
-            }, 2000)
+            }, 4000)
         }
     }
 
