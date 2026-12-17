@@ -16,11 +16,31 @@ String ofertaActual = ''; // la oferta que ya está sonando (el servidor puede r
 
 void senal(String para, Map datos) => canal?.sink.add(jsonEncode({'type': 'signal', 'to': para, 'data': datos}));
 
+String quienLlama = '';
+bool finLlamada = false, contestarYa = false;
+
+void botonLlamada(bool ok) {
+  if (ok) {
+    contestarYa = true;
+    eventos.add({'type': 'boton_contestar'});
+  } else {
+    senal(quienLlama, {'k': 'end'});
+    eventos.add({'type': 'signal', 'from': quienLlama, 'data': {'k': 'end'}});
+  }
+}
+
+void quitarVentana() => nativo.invokeMethod('quitarLlamada').catchError((_) => null);
+
 void escucharLlamadas() {
   if (yo.toLowerCase() == 'juan') subirPendientes();
   eventos.stream.listen((e) {
     if (e['type'] != 'signal') return;
     final d = e['data'] as Map;
+    // Se apunta aquí porque la pantalla de llamada puede no estar creada todavía
+    if (d['k'] == 'end' && e['from'] == quienLlama) {
+      finLlamada = true;
+      quitarVentana();
+    }
     if (d['k'] == 'ice') candidatos.add(d);
     if (d['k'] == 'juego') {
       invitacionJuego(e['from'], d);
@@ -33,6 +53,12 @@ void escucharLlamadas() {
     }
     ofertaActual = '${d['sdp']}';
     candidatos.clear();
+    quienLlama = '${e['from']}';
+    finLlamada = contestarYa = false;
+    final s = WidgetsBinding.instance.lifecycleState;
+    if (s != null && s != AppLifecycleState.resumed) {
+      nativo.invokeMethod('llamada', {'nombre': quienLlama, 'video': d['video'] == true}).catchError((_) => null);
+    }
     abrir(e['from'], e['from'], d['video'] == true, d);
   });
 }
@@ -82,7 +108,13 @@ class _Llamada extends State<Llamada> {
   @override
   void initState() {
     super.initState();
+    if (widget.oferta != null && finLlamada) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => colgar(false));
+      return;
+    }
     sub = eventos.stream.listen((e) async {
+      if (e['type'] == 'boton_contestar' && widget.oferta != null && !contestada) contestar();
+      if (e['type'] == 'hello' && widget.oferta != null && !contestada && e['llamando'] != widget.para) colgar(false);
       if (e['type'] != 'signal' || e['from'] != widget.para) return;
       final d = e['data'] as Map;
       if (d['k'] == 'end') colgar(false);
@@ -111,6 +143,7 @@ class _Llamada extends State<Llamada> {
       timbre = Timer.periodic(const Duration(seconds: 3), (_) => sonar('abrir'));
     }
     if (mounted) setState(() {});
+    if (contestarYa && widget.oferta != null && !contestada) contestar();
   }
 
   Future<void> conectarMedios() async {
@@ -172,6 +205,8 @@ class _Llamada extends State<Llamada> {
     limite?.cancel();
     setState(() {
       contestada = true;
+      contestarYa = false;
+      quitarVentana();
       estado = 'Conectando...';
     });
     conectarMedios();
@@ -225,6 +260,7 @@ class _Llamada extends State<Llamada> {
   Future<void> colgar([bool avisar = true]) async {
     if (cerrada) return;
     cerrada = true;
+    quitarVentana();
     if (avisar) senal(widget.para, {'k': 'end'});
     // Se cierra la grabación antes de soltar cámara y micrófono
     while (ocupadoGrab) {

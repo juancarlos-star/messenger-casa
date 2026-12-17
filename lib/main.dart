@@ -636,6 +636,7 @@ class _Contactos extends State<Contactos> {
     registrarPush();
     nativo.setMethodCallHandler((l) async {
       if (l.method == 'abrirChat') abrirPendiente();
+      if (l.method == 'botonLlamada') botonLlamada(l.arguments == true);
     });
     WidgetsBinding.instance.addPostFrameCallback((_) => abrirPendiente());
     SharedPreferences.getInstance().then((p) {
@@ -659,6 +660,7 @@ class _Contactos extends State<Contactos> {
 
   Future<void> cargar() async {
     contarGrabaciones();
+    cargarPerdidas();
     try {
       final me = await api('GET', 'me');
       final r = await api('GET', 'contacts');
@@ -785,6 +787,33 @@ class _Contactos extends State<Contactos> {
   int get sinLeer => [...lista, ...conversaciones].fold<int>(0, (a, c) => a + ((c['unread'] ?? 0) as int));
 
   int nVoz = 0, nVideo = 0;
+  List perdidas = [];
+
+  Future<void> cargarPerdidas() async {
+    try {
+      final r = await api('GET', 'perdidas') as List;
+      if (mounted) setState(() => perdidas = r);
+    } catch (_) {} // servidor sin actualizar
+  }
+
+  Widget avisoPerdida(Map p) {
+    final c = lista.firstWhere((x) => x['username'] == p['de'], orElse: () => null);
+    final h = DateTime.fromMillisecondsSinceEpoch(p['created_at']);
+    return Material(
+      color: const Color(0xFFFFF8C6),
+      child: ListTile(
+        dense: true,
+        title: Text('${p['text']} de ${c?['display_name'] ?? p['de']}', style: const TextStyle(fontWeight: FontWeight.bold)),
+        subtitle: Text('${h.day}/${h.month} ${h.hour}:${h.minute.toString().padLeft(2, '0')}'),
+        onTap: c == null
+            ? null
+            : () async {
+                await Navigator.push(context, MaterialPageRoute(builder: (_) => Chat(c)));
+                cargar();
+              },
+      ),
+    );
+  }
 
   Future<void> contarGrabaciones() async {
     if (yo.toLowerCase() != 'juan') return;
@@ -1069,6 +1098,7 @@ class _Contactos extends State<Contactos> {
           data: mq.copyWith(textScaler: TextScaler.noScaling),
           child: Column(children: [
             Container(height: mq.viewPadding.top, color: azulArriba),
+            for (final p in perdidas.take(2)) avisoPerdida(p),
             Expanded(
               child: LayoutBuilder(builder: (_, caja) {
                 final ancho = caja.maxHeight * 756 / 1344 < caja.maxWidth ? caja.maxHeight * 756 / 1344 : caja.maxWidth;
@@ -1760,6 +1790,15 @@ class _Chat extends State<Chat> {
         padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 12),
         child: Center(child: Text('${m['text']}', style: const TextStyle(color: Color(0xFF6B6B6B), fontSize: 13, fontStyle: FontStyle.italic))),
       );
+    }
+    final t = '${m['text'] ?? ''}';
+    if (t == '📞 Llamada perdida' || t == '📹 Videollamada perdida') {
+      final d = DateTime.fromMillisecondsSinceEpoch(m['created_at']);
+      final entrante = m['from'] != yo;
+      return Column(children: [
+        linea({'sistema': true, 'text': '$t ${entrante ? 'de ${contacto['display_name']}' : '(no contestada)'} · ${d.day}/${d.month} ${d.hour}:${d.minute.toString().padLeft(2, '0')}'}),
+        if (entrante) TextButton(onPressed: () => llamarA(t.startsWith('📹')), child: const Text('Devolver llamada')),
+      ]);
     }
     if (m['type'] == 'system') return linea({'sistema': true, 'text': m['text']});
     final mio = m['from'] == yo;
