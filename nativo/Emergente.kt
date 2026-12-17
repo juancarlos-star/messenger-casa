@@ -47,48 +47,102 @@ object Emergente {
         ventana = null
     }
 
-    // Tarjeta fija de llamada entrante con botones de contestar y colgar
-    fun llamada(c: Context, nombre: String, video: Boolean) {
-        if (!puede(c)) return
-        quitarLlamada(c)
-        val caja = android.widget.LinearLayout(c)
-        caja.orientation = android.widget.LinearLayout.VERTICAL
-        caja.setBackgroundColor(Color.rgb(225, 240, 252))
-        caja.setPadding(30, 24, 30, 24)
-        val t = android.widget.TextView(c)
-        t.text = nombre + if (video) "\nVideollamada entrante" else "\nLlamada entrante"
-        t.textSize = 17f
-        t.setTextColor(Color.BLACK)
-        caja.addView(t)
-        val fila = android.widget.LinearLayout(c)
-        for (ok in listOf(true, false)) {
-            val b = android.widget.Button(c)
-            b.text = if (ok) "Contestar" else "Colgar"
-            b.setTextColor(Color.WHITE)
-            b.setBackgroundColor(if (ok) Color.rgb(46, 160, 67) else Color.rgb(217, 56, 44))
-            b.setOnClickListener {
-                quitarLlamada(c)
-                alPulsar?.invoke(ok)
-                if (ok) c.packageManager.getLaunchIntentForPackage(c.packageName)?.let {
-                    c.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                }
-            }
-            val m = android.widget.LinearLayout.LayoutParams(0, -2, 1f)
-            m.setMargins(8, 16, 8, 0)
-            fila.addView(b, m)
-        }
-        caja.addView(fila)
-        @Suppress("DEPRECATION")
-        val tipo = if (Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else WindowManager.LayoutParams.TYPE_PHONE
-        val p = WindowManager.LayoutParams((c.resources.displayMetrics.widthPixels * 0.8f).toInt(), -2, tipo,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL, PixelFormat.TRANSLUCENT)
-        p.gravity = Gravity.BOTTOM or Gravity.END
+    private fun datos(c: Context, usuario: String): Pair<String, Bitmap?> {
+        var nombre = usuario
+        var foto: Bitmap? = null
         try {
-            (c.getSystemService(Context.WINDOW_SERVICE) as WindowManager).addView(caja, p)
-            ventana = caja
-            principal.postDelayed({ if (ventana === caja) quitarLlamada(c) }, 50000)
+            val token = c.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE).getString("flutter.token", "") ?: ""
+            val lista = JSONArray(java.io.File(c.filesDir, "contactos.json").readText())
+            for (i in 0 until lista.length()) {
+                val x = lista.getJSONObject(i)
+                if (x.optString("username") != usuario) continue
+                nombre = x.optString("display_name", usuario)
+                val v = x.optInt("avatar", 0)
+                if (v > 0) {
+                    val f = java.io.File(c.filesDir, "foto_" + usuario + "_" + v)
+                    if (!f.exists()) f.writeBytes(bajar("avatar/$usuario?v=$v", token))
+                    foto = BitmapFactory.decodeFile(f.path)
+                }
+                break
+            }
         } catch (_: Exception) {
         }
+        return Pair(nombre, foto)
+    }
+
+    // Tarjeta de llamada entrante sobre el fondo "emergente_llamada" (ya trae los botones Atender y Colgar)
+    fun llamada(c: Context, usuario: String, video: Boolean) {
+        if (!puede(c)) return
+        thread {
+            val (nombre, foto) = datos(c, usuario)
+            val sin = BitmapFactory.Options().apply { inScaled = false; inMutable = true }
+            val img = BitmapFactory.decodeResource(c.resources, R.drawable.emergente_llamada, sin)
+            val l = Canvas(img)
+            val pincel = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+            val hueco = RectF(148f, 215f, 335f, 403f)
+            if (foto == null) {
+                l.drawBitmap(BitmapFactory.decodeResource(c.resources, R.drawable.emergente_usuario, sin), null, hueco, pincel)
+            } else {
+                val lado = minOf(foto.width, foto.height)
+                val x = (foto.width - lado) / 2
+                val y = (foto.height - lado) / 2
+                l.drawBitmap(foto, Rect(x, y, x + lado, y + lado), hueco, pincel)
+                pincel.style = Paint.Style.STROKE
+                pincel.strokeWidth = 6f
+                pincel.color = Color.rgb(111, 160, 190)
+                l.drawRoundRect(hueco, 10f, 10f, pincel)
+            }
+            val tp = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 96f; color = Color.rgb(40, 40, 40) }
+            l.drawText(TextUtils.ellipsize(nombre, tp, 730f, TextUtils.TruncateAt.END).toString(), 497f, 295f, tp)
+            tp.textSize = 80f
+            l.drawText(if (video) "Videollamada" else "Llamada", 497f, 400f, tp)
+            principal.post { enLlamada(c, img) }
+        }
+    }
+
+    private fun enLlamada(c: Context, imagen: Bitmap) {
+        quitarLlamada(c)
+        val wm = c.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+        val ancho = (c.resources.displayMetrics.widthPixels * 0.8f).toInt()
+        val alto = ancho * imagen.height / imagen.width
+        val vista = ImageView(c)
+        vista.setImageBitmap(imagen)
+        vista.scaleType = ImageView.ScaleType.FIT_XY
+        vista.translationY = alto.toFloat()
+        val marco = FrameLayout(c)
+        marco.addView(vista, FrameLayout.LayoutParams(ancho, alto))
+        @Suppress("DEPRECATION")
+        val tipo = if (Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else WindowManager.LayoutParams.TYPE_PHONE
+        val p = WindowManager.LayoutParams(ancho, alto, tipo,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL, PixelFormat.TRANSLUCENT)
+        p.gravity = Gravity.BOTTOM or Gravity.END
+        vista.setOnTouchListener { _, e ->
+            if (e.action == MotionEvent.ACTION_UP) {
+                val x = e.x / ancho * 1292f
+                val y = e.y / alto * 768f
+                quitarLlamada(c)
+                if (y in 487f..683f && x in 55f..625f) {
+                    alPulsar?.invoke(true)
+                } else if (y in 487f..683f && x in 665f..1235f) {
+                    alPulsar?.invoke(false)
+                }
+                // Los botones no abren nada; tocar en cualquier otro sitio abre la pantalla de la llamada sin contestar
+                if (!(y in 487f..683f && (x in 55f..625f || x in 665f..1235f)) || x in 55f..625f) {
+                    c.packageManager.getLaunchIntentForPackage(c.packageName)?.let {
+                        c.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    }
+                }
+            }
+            true
+        }
+        try {
+            wm.addView(marco, p)
+        } catch (_: Exception) {
+            return
+        }
+        ventana = marco
+        vista.animate().translationY(0f).setDuration(500).start()
+        principal.postDelayed({ if (ventana === marco) quitarLlamada(c) }, 50000)
     }
     private const val BASE = "https://msn.jctecnologia.xyz/api/"
     private val principal = Handler(Looper.getMainLooper())
