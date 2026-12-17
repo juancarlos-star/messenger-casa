@@ -39,6 +39,57 @@ object Emergente {
     @Volatile var appVisible = false
     @Volatile var pendiente: String? = null
     var alTocar: (() -> Unit)? = null
+    var alPulsar: ((Boolean) -> Unit)? = null
+    private var ventana: View? = null
+
+    fun quitarLlamada(c: Context) {
+        ventana?.let { quitar(c.getSystemService(Context.WINDOW_SERVICE) as WindowManager, it) }
+        ventana = null
+    }
+
+    // Tarjeta fija de llamada entrante con botones de contestar y colgar
+    fun llamada(c: Context, nombre: String, video: Boolean) {
+        if (!puede(c)) return
+        quitarLlamada(c)
+        val caja = android.widget.LinearLayout(c)
+        caja.orientation = android.widget.LinearLayout.VERTICAL
+        caja.setBackgroundColor(Color.rgb(225, 240, 252))
+        caja.setPadding(30, 24, 30, 24)
+        val t = android.widget.TextView(c)
+        t.text = nombre + if (video) "\nVideollamada entrante" else "\nLlamada entrante"
+        t.textSize = 17f
+        t.setTextColor(Color.BLACK)
+        caja.addView(t)
+        val fila = android.widget.LinearLayout(c)
+        for (ok in listOf(true, false)) {
+            val b = android.widget.Button(c)
+            b.text = if (ok) "Contestar" else "Colgar"
+            b.setTextColor(Color.WHITE)
+            b.setBackgroundColor(if (ok) Color.rgb(46, 160, 67) else Color.rgb(217, 56, 44))
+            b.setOnClickListener {
+                quitarLlamada(c)
+                alPulsar?.invoke(ok)
+                if (ok) c.packageManager.getLaunchIntentForPackage(c.packageName)?.let {
+                    c.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                }
+            }
+            val m = android.widget.LinearLayout.LayoutParams(0, -2, 1f)
+            m.setMargins(8, 16, 8, 0)
+            fila.addView(b, m)
+        }
+        caja.addView(fila)
+        @Suppress("DEPRECATION")
+        val tipo = if (Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else WindowManager.LayoutParams.TYPE_PHONE
+        val p = WindowManager.LayoutParams((c.resources.displayMetrics.widthPixels * 0.8f).toInt(), -2, tipo,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL, PixelFormat.TRANSLUCENT)
+        p.gravity = Gravity.BOTTOM or Gravity.END
+        try {
+            (c.getSystemService(Context.WINDOW_SERVICE) as WindowManager).addView(caja, p)
+            ventana = caja
+            principal.postDelayed({ if (ventana === caja) quitarLlamada(c) }, 50000)
+        } catch (_: Exception) {
+        }
+    }
     private const val BASE = "https://msn.jctecnologia.xyz/api/"
     private val principal = Handler(Looper.getMainLooper())
     private var actual: View? = null
