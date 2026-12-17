@@ -23,6 +23,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:mime/mime.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:record/record.dart';
+import 'package:speech_to_text/speech_to_text.dart' as stt;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:video_player/video_player.dart';
@@ -2104,9 +2105,57 @@ class _Chat extends State<Chat> {
     ]);
   }
 
+  // Voz a texto: lo que se dicta se escribe en la caja de mensaje para revisarlo y enviarlo
+  final stt.SpeechToText voz = stt.SpeechToText();
+  bool dictando = false;
+  String baseDictado = '';
+
+  Future<void> dictar() async {
+    if (dictando) {
+      await voz.stop();
+      if (mounted) setState(() => dictando = false);
+      return;
+    }
+    if (grabando || subiendo) return aviso(context, 'Termina la nota de voz o el envío antes de dictar.');
+    final ok = await voz.initialize(
+      onStatus: (s) {
+        if ((s == 'done' || s == 'notListening') && mounted) setState(() => dictando = false);
+      },
+      onError: (e) {
+        if (mounted) {
+          setState(() => dictando = false);
+          aviso(context, 'No se pudo dictar (${e.errorMsg}).');
+        }
+      },
+    );
+    if (!ok) return aviso(context, 'Este móvil no permite el dictado por voz, o falta el permiso del micrófono.');
+    baseDictado = texto.text.trim().isEmpty ? '' : '${texto.text.trimRight()} ';
+    setState(() => dictando = true);
+    await voz.listen(
+      pauseFor: const Duration(seconds: 5),
+      listenFor: const Duration(seconds: 90),
+      listenOptions: stt.SpeechListenOptions(partialResults: true, listenMode: stt.ListenMode.dictation),
+      onResult: (r) {
+        texto.text = baseDictado + r.recognizedWords;
+        texto.selection = TextSelection.collapsed(offset: texto.text.length);
+      },
+    );
+  }
+
+  Widget botonVoz() => InkWell(
+        onTap: dictar,
+        child: ColorFiltered(
+          colorFilter: ColorFilter.mode(dictando ? Colors.red.withOpacity(.45) : Colors.transparent, BlendMode.srcATop),
+          child: Image.asset('assets/imagenes/btn_voz_texto.png', fit: BoxFit.fill, filterQuality: FilterQuality.medium),
+        ),
+      );
+
   Widget botonEnviar() => InkWell(
-        onTap: subiendo ? null : enviar,
-        child: Opacity(opacity: subiendo ? .4 : 1, child: Image.asset('assets/imagenes/ch_enviar.png', fit: BoxFit.contain, filterQuality: FilterQuality.medium)),
+        onTap: subiendo ? null : () {
+          if (dictando) voz.stop();
+          enviar();
+        },
+        child: Opacity(opacity: subiendo ? .4 : 1, child: Image.asset('assets/imagenes/btn_enviar.png', fit: BoxFit.fill, filterQuality: FilterQuality.medium)),
       );
 
   @override
@@ -2230,12 +2279,13 @@ class _Chat extends State<Chat> {
                           canal?.sink.add(jsonEncode({'type': 'typing', 'to': otro}));
                         },
                       )),
-                abajo(364, 40, 158, 52, botonEnviar()),
+                abajo(602, 153, 108, 46, botonVoz()),
+                abajo(602, 99, 108, 46, botonEnviar()),
                 abajo(530, 40, 54, 52, icono('ch_buscar', 'Buscar', abrirBusqueda)),
                 arriba(602, 188, 108, 108, GestureDetector(
                     onLongPress: esGrupo ? () => opcionesMiembro(primero) : null,
                     child: FittedBox(child: Avatar('${primero['username']}', (primero['avatar'] ?? 0) as int, 68, '${primero['status']}')))),
-                abajo(602, 187, 108, 108, FittedBox(child: Avatar(yo, miAvatar, 68, miEstado))),
+                abajo(602, 214, 108, 108, FittedBox(child: Avatar(yo, miAvatar, 68, miEstado))),
                 // Fotos del resto del grupo, pegadas a la ventana (debajo de la del contacto)
                 for (var i = 0; i < resto.length && i < ((caja.maxHeight / s) - 187 - 108 - 306 - 8) ~/ 118; i++)
                   arriba(602, 306 + i * 118.0, 108, 112, GestureDetector(
