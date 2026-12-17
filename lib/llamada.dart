@@ -12,6 +12,7 @@ import 'permisos.dart';
 final nav = GlobalKey<NavigatorState>();
 final candidatos = <Map>[];
 bool enLlamada = false;
+String ofertaActual = ''; // la oferta que ya está sonando (el servidor puede reenviarla al reconectar)
 
 void senal(String para, Map datos) => canal?.sink.add(jsonEncode({'type': 'signal', 'to': para, 'data': datos}));
 
@@ -26,7 +27,11 @@ void escucharLlamadas() {
       return;
     }
     if (d['k'] != 'offer') return;
-    if (enLlamada) return senal(e['from'], {'k': 'end'});
+    if (enLlamada) {
+      if (d['sdp'] == ofertaActual) return; // la misma llamada reenviada: se ignora
+      return senal(e['from'], {'k': 'end'});
+    }
+    ofertaActual = '${d['sdp']}';
     candidatos.clear();
     abrir(e['from'], e['from'], d['video'] == true, d);
   });
@@ -40,7 +45,18 @@ void llamar(String para, String nombre, bool video) {
 
 void abrir(String para, String nombre, bool video, Map? oferta) {
   enLlamada = true;
-  nav.currentState?.push(MaterialPageRoute(builder: (_) => Llamada(para, nombre, video, oferta)));
+  // Si la app acaba de arrancar con la llamada, se espera a que la pantalla esté lista
+  void ir() {
+    final n = nav.currentState;
+    if (n == null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => ir());
+      WidgetsBinding.instance.scheduleFrame();
+      return;
+    }
+    n.push(MaterialPageRoute(builder: (_) => Llamada(para, nombre, video, oferta)));
+  }
+
+  ir();
 }
 
 class Llamada extends StatefulWidget {
@@ -229,6 +245,7 @@ class _Llamada extends State<Llamada> {
   void dispose() {
     cerrada = true;
     enLlamada = false;
+    ofertaActual = '';
     sub?.cancel();
     timbre?.cancel();
     limite?.cancel();
