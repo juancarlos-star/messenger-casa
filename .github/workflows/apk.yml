@@ -168,7 +168,7 @@ jobs:
           s = s.replace('</application>', '    <meta-data android:name="com.google.firebase.messaging.default_notification_channel_id" android:value="mensajes"/>\n    </application>')
           apps = ['com.whatsapp', 'com.whatsapp.w4b', 'com.facebook.katana', 'com.facebook.lite', 'com.instagram.android',
                   'com.instagram.lite', 'com.google.android.gm', 'com.google.android.youtube', 'com.openai.chatgpt', 'com.anthropic.claude']
-          q = ''.join(f'<package android:name="{a}"/>' for a in apps)
+          q = ''.join(f'<package android:name="{a}"/>' for a in apps) + '<intent><action android:name="android.speech.RecognitionService"/></intent>'
           if '<queries>' in s:
               s = s.replace('<queries>', '<queries>' + q, 1)
           else:
@@ -206,7 +206,7 @@ jobs:
           R=android/app/src/main/res
           M=android/app/src/main/AndroidManifest.xml
           mkdir -p $R/drawable-nodpi $R/values
-          cp nativo/emergente_fondo.png nativo/emergente_usuario.png nativo/aviso_color.png $R/drawable-nodpi/
+          cp nativo/emergente_fondo.png nativo/emergente_usuario.png nativo/aviso_color.png nativo/emergente_llamada.jpg $R/drawable-nodpi/
           cp nativo/Emergente.kt android/app/src/main/kotlin/xyz/jctecnologia/msn_casa/
           echo '<resources><color name="aviso_verde">#2FA84F</color></resources>' > $R/values/aviso_color.xml
           sed -i 's|<application|<uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>\n    <application|' $M
