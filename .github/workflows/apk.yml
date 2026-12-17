@@ -105,9 +105,20 @@ jobs:
                   super.configureFlutterEngine(flutterEngine)
                   val canalApps = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "msn/apps")
                   Emergente.alTocar = { canalApps.invokeMethod("abrirChat", null) }
+                  Emergente.alPulsar = { ok -> canalApps.invokeMethod("botonLlamada", ok) }
                   canalApps.setMethodCallHandler { llamada, res ->
                       if (llamada.method == "emergente") {
                           Emergente.mostrar(applicationContext, llamada.argument<String>("usuario"), null, llamada.argument<String>("texto") ?: "", llamada.argument<String>("chat"))
+                          res.success(true)
+                          return@setMethodCallHandler
+                      }
+                      if (llamada.method == "llamada") {
+                          Emergente.llamada(applicationContext, llamada.argument<String>("nombre") ?: "", llamada.argument<Boolean>("video") == true)
+                          res.success(true)
+                          return@setMethodCallHandler
+                      }
+                      if (llamada.method == "quitarLlamada") {
+                          Emergente.quitarLlamada(applicationContext)
                           res.success(true)
                           return@setMethodCallHandler
                       }
