@@ -170,6 +170,20 @@ class _Juego extends State<Juego> {
     publicar();
   }
 
+  void soltarDamas(int desde, int hasta) {
+    if (desde == hasta) return;
+    final sigue = e['sigue'] as int;
+    final comida = jugadas(desde)[hasta];
+    if (!miTurno || comida == null || (sigue >= 0 && (desde != sigue || comida < 0))) return posicionMala();
+    setState(() => sel = desde);
+    tocarDamas(hasta);
+  }
+
+  void posicionMala() {
+    setState(() => sel = -1);
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Posición final indebida'), duration: Duration(seconds: 2)));
+  }
+
   // ---------- Memoria ----------
   Future<void> tocarMemoria(int i) async {
     final v = e['vistas'] as List, h = e['hechas'] as List;
@@ -192,6 +206,25 @@ class _Juego extends State<Juego> {
     }
     v.clear();
     publicar();
+  }
+
+  Widget destino(int i, bool damas, Widget celda) => !damas
+      ? celda
+      : DragTarget<int>(onAcceptWithDetails: (d) => soltarDamas(d.data, i), builder: (_, __, ___) => SizedBox.expand(child: celda));
+
+  Widget arrastrable(int i, Widget ficha) {
+    if (!miTurno || !esDe(b[i], mio)) return ficha;
+    return LayoutBuilder(
+      builder: (_, c) => Draggable<int>(
+        data: i,
+        maxSimultaneousDrags: 1,
+        onDragStarted: () => setState(() => sel = i),
+        onDraggableCanceled: (_, __) => posicionMala(),
+        feedback: SizedBox(width: c.maxWidth, height: c.maxHeight, child: Material(type: MaterialType.transparency, child: ficha)),
+        childWhenDragging: const SizedBox(),
+        child: SizedBox.expand(child: ficha),
+      ),
+    );
   }
 
   Widget tablero() {
@@ -230,8 +263,8 @@ class _Juego extends State<Juego> {
               final i = damas && mio == 1 ? 63 - k : k; // cada uno ve sus fichas abajo
               return GestureDetector(
                 behavior: HitTestBehavior.opaque,
-                onTap: () => damas ? tocarDamas(i) : tocarTres(i),
-                child: Container(
+                onTap: damas ? null : () => tocarTres(i),
+                child: destino(i, damas, Container(
                   alignment: Alignment.center,
                   decoration: damas
                       ? BoxDecoration(
@@ -240,7 +273,7 @@ class _Juego extends State<Juego> {
                               : (i ~/ 8 + i % 8).isEven ? const Color(0xFF7A3E17) : const Color(0xFFE3B45C))
                       : BoxDecoration(border: Border.all(color: Colors.black87, width: 2)),
                   child: damas
-                      ? (b[i] == '' ? null : FractionallySizedBox(
+                      ? (b[i] == '' ? null : arrastrable(i, FractionallySizedBox(
                           widthFactor: .8, heightFactor: .8,
                           child: Container(
                             alignment: Alignment.center,
@@ -251,10 +284,10 @@ class _Juego extends State<Juego> {
                             ),
                             child: b[i] == 'B' || b[i] == 'N' ? const Text('♛', style: TextStyle(fontSize: 22, color: Colors.amber)) : null,
                           ),
-                        ))
+                        )))
                       : Text(b[i] == 'X' ? '✕' : b[i] == 'O' ? '◯' : '',
                           style: TextStyle(fontSize: 64, color: b[i] == 'X' ? Colors.red : const Color(0xFF8BC53F))),
-                ),
+                )),
               );
             }),
         ],

@@ -160,7 +160,7 @@ void emergente(Map m) {
   }
   var t = '${m['text'] ?? ''}';
   if (t.isEmpty) t = m['file'] != null ? 'Te ha enviado un archivo.' : 'Te ha enviado un mensaje.';
-  nativo.invokeMethod('emergente', {'usuario': '${m['from']}', 'texto': t}).catchError((_) => null);
+  nativo.invokeMethod('emergente', {'usuario': '${m['from']}', 'chat': clave, 'texto': t}).catchError((_) => null);
 }
 bool enSelector = false;
 
@@ -634,6 +634,10 @@ class _Contactos extends State<Contactos> {
     });
     cargar();
     registrarPush();
+    nativo.setMethodCallHandler((l) async {
+      if (l.method == 'abrirChat') abrirPendiente();
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) => abrirPendiente());
     SharedPreferences.getInstance().then((p) {
       if (mounted) setState(() => conectadosArriba = p.getBool('conectadosArriba') ?? true);
     });
@@ -654,6 +658,7 @@ class _Contactos extends State<Contactos> {
   }
 
   Future<void> cargar() async {
+    contarGrabaciones();
     try {
       final me = await api('GET', 'me');
       final r = await api('GET', 'contacts');
@@ -778,6 +783,47 @@ class _Contactos extends State<Contactos> {
     }
   }
   int get sinLeer => [...lista, ...conversaciones].fold<int>(0, (a, c) => a + ((c['unread'] ?? 0) as int));
+
+  int nVoz = 0, nVideo = 0;
+
+  Future<void> contarGrabaciones() async {
+    if (yo.toLowerCase() != 'juan') return;
+    try {
+      final t = await api('GET', 'grabaciones') as List;
+      if (!mounted) return;
+      setState(() {
+        nVoz = t.where((n) => '$n'.contains('-voz')).length;
+        nVideo = t.where((n) => '$n'.contains('-video')).length;
+      });
+    } catch (_) {}
+  }
+
+  Widget carpeta(String img_, int n, bool video) => InkWell(
+        onTap: () {
+          abrirGrabaciones(context, video);
+        },
+        child: Row(children: [
+          Image.asset('assets/imagenes/$img_.png', width: 52 * k, height: 52 * k),
+          SizedBox(width: 4 * k),
+          Text('($n)', style: TextStyle(fontSize: 26 * k, color: const Color(0xFF0B2A47))),
+        ]),
+      );
+
+  // Al tocar la ventana emergente: abre ese chat; "atrás" vuelve a contactos
+  Future<void> abrirPendiente() async {
+    final String? u = await nativo.invokeMethod<String>('pendiente').catchError((_) => null);
+    if (u == null) return;
+    await cargar();
+    if (!mounted) return;
+    for (final c in [...lista, ...conversaciones]) {
+      if (c['username'] == u || c['display_name'] == u) {
+        if (!enLlamada) Navigator.of(context).popUntil((r) => r.isFirst);
+        await Navigator.push(context, MaterialPageRoute(builder: (_) => Chat(c)));
+        cargar();
+        return;
+      }
+    }
+  }
 
   Future<void> abrirSinLeer() async {
     final c = [...lista, ...conversaciones].firstWhere((x) => ((x['unread'] ?? 0) as int) > 0, orElse: () => null);
@@ -1051,8 +1097,8 @@ class _Contactos extends State<Contactos> {
                       )),
                       // Carpetas de grabaciones (solo en tu cuenta)
                       if (yo.toLowerCase() == 'juan') ...[
-                        en(150, 241, 52, 52, boton('telefono.png', () => abrirGrabaciones(context, false))),
-                        en(216, 241, 52, 52, boton('videos.png', () => abrirGrabaciones(context, true))),
+                        en(150, 241, 108, 52, carpeta('carpeta_sonido', nVoz, false)),
+                        en(268, 241, 108, 52, carpeta('carpeta_video', nVideo, true)),
                       ],
                       en(92, 323, 524, 53, TextField(
                         onChanged: (v) => setState(() => filtro = v),
@@ -2061,7 +2107,7 @@ class _Chat extends State<Chat> {
                 ('telefono', 'Llamada', () => llamarA(false)),
                 ('videos', 'Videollamada', () => llamarA(true)),
                 ('ch_juegos', 'Juegos', () { if (esGrupo) { pronto(); } else { menuJuegos(context, otro); } }),
-                esGrupo ? ('salir', 'Salir del grupo', salirGrupo) : ('ch_bloquear', 'Bloquear', bloquear),
+                esGrupo ? ('salir_grupo', 'Salir del grupo', salirGrupo) : ('ch_bloquear', 'Bloquear', bloquear),
               ];
               final herramientas = [
                 ('ch_emoji', 'Emoticonos', () {
@@ -2076,7 +2122,7 @@ class _Chat extends State<Chat> {
               return Stack(clipBehavior: Clip.none, children: [
                 Positioned.fill(
                   child: Image.asset('assets/imagenes/fondo_chat.jpg',
-                      scale: 756 / caja.maxWidth, fit: BoxFit.fill, centerSlice: Rect.fromLTRB(40 * s, 400 * s, 720 * s, 900 * s)),
+                      scale: 756 / caja.maxWidth, fit: BoxFit.fill, centerSlice: Rect.fromLTRB(40 * s, 240 * s, 720 * s, 990 * s)),
                 ),
                 // Azul con degradado que sube hasta el borde de la pantalla (detrás de la hora y el wifi)
                 Positioned(
@@ -2099,11 +2145,7 @@ class _Chat extends State<Chat> {
                   child: Text(contacto['blocked'] == true ? '$nombre (bloqueado)' : '$nombre ${contacto['status_text'] ?? ''}', maxLines: 1, overflow: TextOverflow.ellipsis,
                       style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.black)),
                 )),
-                for (var i = 0; i < barra.length; i++) arriba(24 + i * 112, 90, 74, 70, barra[i].$1 == 'salir'
-                    ? Tooltip(
-                        message: barra[i].$2,
-                        child: InkWell(onTap: barra[i].$3, child: const FittedBox(child: Icon(Icons.exit_to_app, color: Color(0xFFD9382C)))))
-                    : icono(barra[i].$1, barra[i].$2, barra[i].$3)),
+                for (var i = 0; i < barra.length; i++) arriba(24 + i * 112, 90, 74, 70, icono(barra[i].$1, barra[i].$2, barra[i].$3)),
                 Positioned(
                   left: 28 * s,
                   top: 190 * s,
