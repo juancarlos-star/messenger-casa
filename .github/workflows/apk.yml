@@ -103,10 +103,17 @@ jobs:
 
               override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
                   super.configureFlutterEngine(flutterEngine)
-                  MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "msn/apps").setMethodCallHandler { llamada, res ->
+                  val canalApps = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "msn/apps")
+                  Emergente.alTocar = { canalApps.invokeMethod("abrirChat", null) }
+                  canalApps.setMethodCallHandler { llamada, res ->
                       if (llamada.method == "emergente") {
-                          Emergente.mostrar(applicationContext, llamada.argument<String>("usuario"), null, llamada.argument<String>("texto") ?: "")
+                          Emergente.mostrar(applicationContext, llamada.argument<String>("usuario"), null, llamada.argument<String>("texto") ?: "", llamada.argument<String>("chat"))
                           res.success(true)
+                          return@setMethodCallHandler
+                      }
+                      if (llamada.method == "pendiente") {
+                          res.success(Emergente.pendiente)
+                          Emergente.pendiente = null
                           return@setMethodCallHandler
                       }
                       if (llamada.method == "sonido") {
