@@ -227,3 +227,4 @@ jobs:
         with:
           name: messenger-apk
           path: build/app/outputs/flutter-apk/app-release.apk
+          retention-days: 1
