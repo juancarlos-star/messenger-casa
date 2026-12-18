@@ -228,7 +228,14 @@ jobs:
           sed -i 's/{6000000, 4000000, 2000000, 1000000}/{1200000, 1000000}/' "$F" || true
           grep -q '{1200000, 1000000}' "$F" || echo "::warning::No se pudo reducir el tamaño de las grabaciones"
       - run: flutter build apk --release
-      - uses: actions/upload-artifact@v4
-        with:
-          name: messenger-apk
-          path: build/app/outputs/flutter-apk/app-release.apk
+      # El APK se publica en "Releases" (no gasta la cuota de artefactos de Actions)
+      - name: Publicar APK en Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp build/app/outputs/flutter-apk/app-release.apk messenger.apk
+          gh release delete apk-latest --cleanup-tag --yes || true
+          gh release create apk-latest messenger.apk \
+            --title "APK más reciente" \
+            --notes "Compilado automáticamente del commit ${GITHUB_SHA::7}" \
+            --target "$GITHUB_SHA"
