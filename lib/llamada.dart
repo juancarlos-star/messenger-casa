@@ -18,6 +18,7 @@ void senal(String para, Map datos) => canal?.sink.add(jsonEncode({'type': 'signa
 
 String quienLlama = '';
 bool finLlamada = false, contestarYa = false;
+DateTime ofertaHora = DateTime.now();
 
 void botonLlamada(bool ok) {
   if (ok) {
@@ -55,6 +56,10 @@ void escucharLlamadas() {
     candidatos.clear();
     quienLlama = '${e['from']}';
     finLlamada = contestarYa = false;
+    ofertaHora = DateTime.now();
+    for (final t in [0, 1500, 4000]) {
+      Future.delayed(Duration(milliseconds: t), () => nativo.invokeMethod('quitarNotis').catchError((_) => null));
+    }
     final s = WidgetsBinding.instance.lifecycleState;
     if (s != null && s != AppLifecycleState.resumed) {
       nativo.invokeMethod('llamada', {'nombre': quienLlama, 'video': d['video'] == true}).catchError((_) => null);
@@ -94,7 +99,14 @@ class Llamada extends StatefulWidget {
   State<Llamada> createState() => _Llamada();
 }
 
-class _Llamada extends State<Llamada> {
+class _Llamada extends State<Llamada> with WidgetsBindingObserver {
+  bool vencida() => widget.oferta != null && !contestada && DateTime.now().difference(ofertaHora).inSeconds > 50;
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState e) {
+    if (e == AppLifecycleState.resumed && vencida()) colgar(false);
+  }
+
   final local = RTCVideoRenderer(), remoto = RTCVideoRenderer();
   RTCPeerConnection? pc;
   MediaStream? medios;
@@ -108,13 +120,14 @@ class _Llamada extends State<Llamada> {
   @override
   void initState() {
     super.initState();
-    if (widget.oferta != null && finLlamada) {
+    WidgetsBinding.instance.addObserver(this);
+    if (widget.oferta != null && (finLlamada || vencida())) {
       WidgetsBinding.instance.addPostFrameCallback((_) => colgar(false));
       return;
     }
     sub = eventos.stream.listen((e) async {
       if (e['type'] == 'boton_contestar' && widget.oferta != null && !contestada) contestar();
-      if (e['type'] == 'hello' && widget.oferta != null && !contestada && e['llamando'] != widget.para) colgar(false);
+      if (e['type'] == 'hello' && widget.oferta != null && !contestada && e.containsKey('llamando') && e['llamando'] != widget.para) colgar(false);
       if (e['type'] != 'signal' || e['from'] != widget.para) return;
       final d = e['data'] as Map;
       if (d['k'] == 'end') colgar(false);
@@ -279,6 +292,7 @@ class _Llamada extends State<Llamada> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     cerrada = true;
     enLlamada = false;
     ofertaActual = '';

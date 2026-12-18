@@ -2110,10 +2110,18 @@ class _Chat extends State<Chat> {
   bool dictando = false;
   String baseDictado = '';
 
+  bool aceptaDictado = false;
+  String? idioma;
+
   Future<void> dictar() async {
     if (dictando) {
+      // Segundo toque: se para el dictado y se envía lo dictado
       await voz.stop();
-      if (mounted) setState(() => dictando = false);
+      await Future.delayed(const Duration(milliseconds: 900));
+      aceptaDictado = false;
+      if (!mounted) return;
+      setState(() => dictando = false);
+      if (texto.text.trim().isNotEmpty) enviar();
       return;
     }
     if (grabando || subiendo) return aviso(context, 'Termina la nota de voz o el envío antes de dictar.');
@@ -2129,33 +2137,65 @@ class _Chat extends State<Chat> {
       },
     );
     if (!ok) return aviso(context, 'Este móvil no permite el dictado por voz, o falta el permiso del micrófono.');
+    if (idioma == null) {
+      try {
+        final ls = await voz.locales();
+        final es = ls.where((x) => x.localeId.toLowerCase().replaceAll('-', '_') == 'es_es');
+        idioma = es.isNotEmpty ? es.first.localeId : (await voz.systemLocale())?.localeId;
+      } catch (_) {}
+    }
     baseDictado = texto.text.trim().isEmpty ? '' : '${texto.text.trimRight()} ';
+    aceptaDictado = true;
     setState(() => dictando = true);
     await voz.listen(
-      pauseFor: const Duration(seconds: 5),
-      listenFor: const Duration(seconds: 90),
-      listenOptions: stt.SpeechListenOptions(partialResults: true, listenMode: stt.ListenMode.dictation),
+      localeId: idioma,
+      pauseFor: const Duration(seconds: 6),
+      listenFor: const Duration(seconds: 120),
+      listenOptions: stt.SpeechListenOptions(partialResults: true, listenMode: stt.ListenMode.dictation, onDevice: false, autoPunctuation: true),
       onResult: (r) {
+        if (!aceptaDictado) return; // evita que un resultado tardío vuelva a escribir el texto ya enviado
         texto.text = baseDictado + r.recognizedWords;
         texto.selection = TextSelection.collapsed(offset: texto.text.length);
       },
     );
   }
 
-  Widget botonVoz() => InkWell(
-        onTap: dictar,
+  Widget boton(String img, Widget etiqueta, VoidCallback? alTocar, {bool rojo = false}) => InkWell(
+        onTap: alTocar,
         child: ColorFiltered(
-          colorFilter: ColorFilter.mode(dictando ? Colors.red.withOpacity(.45) : Colors.transparent, BlendMode.srcATop),
-          child: Image.asset('assets/imagenes/btn_voz_texto.png', fit: BoxFit.fill, filterQuality: FilterQuality.medium),
+          colorFilter: ColorFilter.mode(rojo ? Colors.red.withOpacity(.45) : Colors.transparent, BlendMode.srcATop),
+          child: Stack(fit: StackFit.expand, children: [
+            Image.asset('assets/imagenes/$img', fit: BoxFit.fill, centerSlice: const Rect.fromLTRB(32, 24, 364, 92), filterQuality: FilterQuality.medium),
+            Center(child: Padding(padding: const EdgeInsets.symmetric(horizontal: 6), child: FittedBox(fit: BoxFit.scaleDown, child: etiqueta))),
+          ]),
         ),
       );
 
-  Widget botonEnviar() => InkWell(
-        onTap: subiendo ? null : () {
-          if (dictando) voz.stop();
-          enviar();
-        },
-        child: Opacity(opacity: subiendo ? .4 : 1, child: Image.asset('assets/imagenes/btn_enviar.png', fit: BoxFit.fill, filterQuality: FilterQuality.medium)),
+  Widget botonVoz() => boton(
+        'btn_voz_texto_vacio.png',
+        Row(mainAxisSize: MainAxisSize.min, children: [
+          const Icon(Icons.mic, color: Colors.white, size: 30),
+          const SizedBox(width: 4),
+          Text(dictando ? 'Enviar dictado' : 'Voz a texto', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 24)),
+        ]),
+        dictar,
+        rojo: dictando,
+      );
+
+  Widget botonEnviar() => Opacity(
+        opacity: subiendo ? .4 : 1,
+        child: boton(
+          'btn_enviar_vacio.png',
+          const Text('Enviar', style: TextStyle(color: Color(0xFF1F3F66), fontWeight: FontWeight.bold, fontSize: 28)),
+          subiendo
+              ? null
+              : () {
+                  aceptaDictado = false;
+                  dictando = false;
+                  voz.cancel();
+                  enviar();
+                },
+        ),
       );
 
   @override
@@ -2279,13 +2319,13 @@ class _Chat extends State<Chat> {
                           canal?.sink.add(jsonEncode({'type': 'typing', 'to': otro}));
                         },
                       )),
-                abajo(602, 153, 108, 46, botonVoz()),
-                abajo(602, 99, 108, 46, botonEnviar()),
+                abajo(594, 198, 150, 93, botonVoz()),
+                abajo(594, 96, 150, 93, botonEnviar()),
                 abajo(530, 40, 54, 52, icono('ch_buscar', 'Buscar', abrirBusqueda)),
                 arriba(602, 188, 108, 108, GestureDetector(
                     onLongPress: esGrupo ? () => opcionesMiembro(primero) : null,
                     child: FittedBox(child: Avatar('${primero['username']}', (primero['avatar'] ?? 0) as int, 68, '${primero['status']}')))),
-                abajo(602, 214, 108, 108, FittedBox(child: Avatar(yo, miAvatar, 68, miEstado))),
+                abajo(618, 316, 108, 108, FittedBox(child: Avatar(yo, miAvatar, 68, miEstado))),
                 // Fotos del resto del grupo, pegadas a la ventana (debajo de la del contacto)
                 for (var i = 0; i < resto.length && i < ((caja.maxHeight / s) - 187 - 108 - 306 - 8) ~/ 118; i++)
                   arriba(602, 306 + i * 118.0, 108, 112, GestureDetector(
