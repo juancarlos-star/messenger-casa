@@ -52,15 +52,18 @@ object Emergente {
         var foto: Bitmap? = null
         try {
             val token = c.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE).getString("flutter.token", "") ?: ""
-            val lista = JSONArray(java.io.File(c.filesDir, "contactos.json").readText())
+            val guardados = java.io.File(c.filesDir, "contactos.json")
+            if (!guardados.exists() || guardados.length() < 3L) guardados.writeBytes(bajar("contacts", token))
+            val lista = JSONArray(guardados.readText())
             for (i in 0 until lista.length()) {
                 val x = lista.getJSONObject(i)
-                if (x.optString("username") != usuario) continue
+                if (x.optString("username") != usuario && x.optString("display_name") != usuario) continue
                 nombre = x.optString("display_name", usuario)
-                val v = x.optInt("avatar", 0)
+                val nick = x.optString("username")
+                val v = x.optLong("avatar", 0L)
                 if (v > 0) {
-                    val f = java.io.File(c.filesDir, "foto_" + usuario + "_" + v)
-                    if (!f.exists()) f.writeBytes(bajar("avatar/$usuario?v=$v", token))
+                    val f = java.io.File(c.filesDir, "foto_" + nick + "_" + v)
+                    if (!f.exists()) f.writeBytes(bajar("avatar/$nick?v=$v", token))
                     foto = BitmapFactory.decodeFile(f.path)
                 }
                 break
@@ -238,7 +241,7 @@ object Emergente {
                         val es = if (usuario != null) x.optString("username") == usuario else n.isNotEmpty() && (titulo ?: "").startsWith(n)
                         if (!es) continue
                         if (usuario != null) nombre = n
-                        val v = x.optInt("avatar", 0)
+                        val v = x.optLong("avatar", 0L)
                         if (v > 0) {
                             val u = x.optString("username")
                             val f = java.io.File(c.filesDir, "foto_" + u + "_" + v)
@@ -437,7 +440,12 @@ class ReceptorEmergente : BroadcastReceiver() {
         val texto = i.getStringExtra("gcm.notification.body") ?: i.getStringExtra("body") ?: return
         val app = c.applicationContext
         val pendiente = goAsync()
-        Emergente.mostrar(app, null, titulo, texto)
+        val t = texto.lowercase()
+        if (t.contains("llamada entrante")) {
+            Emergente.llamada(app, titulo ?: "", t.contains("videollamada"))
+        } else {
+            Emergente.mostrar(app, null, titulo, texto)
+        }
         val h = Handler(Looper.getMainLooper())
         h.postDelayed({ Emergente.ponerIcono(app) }, 900)
         h.postDelayed({
