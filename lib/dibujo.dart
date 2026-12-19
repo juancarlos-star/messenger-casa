@@ -375,7 +375,7 @@ class _PantallaDibujo extends State<PantallaDibujo> {
             const SizedBox(width: 8),
             botonHerramienta(
               const Row(mainAxisSize: MainAxisSize.min, children: [
-                Icon(Icons.ink_eraser, size: 19, color: Color(0xFFD9788A)),
+                Icon(Icons.backspace_outlined, size: 19, color: Color(0xFFD9788A)),
                 SizedBox(width: 5),
                 Text('Borrador', style: TextStyle(fontSize: 14, color: _tinta)),
               ]),
