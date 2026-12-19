@@ -29,7 +29,8 @@ void escucharLlamadasGrupo() {
 void llamarGrupo(String grupo, String titulo, bool video, {bool entrante = false}) {
   if (enLlamada) return;
   enLlamada = true;
-  nav.currentState?.push(MaterialPageRoute(builder: (_) => LlamadaGrupo(grupo, titulo, video, entrante)));
+  final id = ++generacion;
+  nav.currentState?.push(MaterialPageRoute(builder: (_) => LlamadaGrupo(grupo, titulo, video, entrante, id: id)));
 }
 
 class _Par {
@@ -61,7 +62,8 @@ class _Par {
 class LlamadaGrupo extends StatefulWidget {
   final String grupo, titulo;
   final bool video, entrante;
-  const LlamadaGrupo(this.grupo, this.titulo, this.video, this.entrante, {super.key});
+  final int id;
+  const LlamadaGrupo(this.grupo, this.titulo, this.video, this.entrante, {this.id = 0, super.key});
   @override
   State<LlamadaGrupo> createState() => _LlamadaGrupo();
 }
@@ -89,15 +91,21 @@ class _LlamadaGrupo extends State<LlamadaGrupo> {
       if (!huboAlguien) colgar();
     });
     if (widget.entrante) {
-      sonar('abrir');
-      timbre = Timer.periodic(const Duration(seconds: 3), (_) => sonar('abrir'));
+      sonidoNativo('timbre_entrante'); // galaxy bells por el altavoz hasta contestar o colgar
     } else {
+      sonidoNativo('timbre_saliente'); // el que llama escucha el tono hasta que entre alguien
       unirse();
     }
   }
 
+  void alguien() {
+    if (!huboAlguien) sonidoNativo('timbre_parar');
+    huboAlguien = true;
+  }
+
   Future<void> unirse() async {
     timbre?.cancel();
+    if (widget.entrante) sonidoNativo('timbre_parar');
     setState(() => unido = true);
     try {
       await local.initialize();
@@ -156,7 +164,7 @@ class _LlamadaGrupo extends State<LlamadaGrupo> {
         for (final x in (e['peers'] as List)) {
           final u = '${x['user']}';
           final p = pares[u] = _Par('${x['name']}');
-          huboAlguien = true;
+          alguien();
           final c = await conectar(u, p);
           final o = await c.createOffer();
           await c.setLocalDescription(o);
@@ -164,7 +172,7 @@ class _LlamadaGrupo extends State<LlamadaGrupo> {
         }
         if (mounted) setState(() {});
       } else if (a == 'joined') {
-        huboAlguien = true;
+        alguien();
         setState(() => pares.putIfAbsent('${e['user']}', () => _Par('${e['name']}')));
       } else if (a == 'left') {
         quitar('${e['user']}');
@@ -182,7 +190,7 @@ class _LlamadaGrupo extends State<LlamadaGrupo> {
       final d = e['data'] as Map;
       final p = pares.putIfAbsent(u, () => _Par('${d['name'] ?? u}'));
       if (d['k'] == 'goffer') {
-        huboAlguien = true;
+        alguien();
         // Si esa persona vuelve a entrar, se descarta su conexión anterior
         if (p.pc != null) await p.pc!.close();
         p.listo = false;
@@ -272,11 +280,17 @@ class _LlamadaGrupo extends State<LlamadaGrupo> {
     if (cerrada) return;
     cerrada = true;
     reajuste?.cancel();
+    if (widget.id == generacion) sonidoNativo('timbre_parar');
     if (!unido) _rechazadas.add(widget.grupo);
     await cola;
     await pararGrabacion();
     if (unido) _sala('leave', widget.grupo);
     if (mounted) Navigator.of(context).removeRoute(ModalRoute.of(context)!);
+    // En segundo plano la pantalla tarda en cerrarse: el estado se libera ya para la llamada siguiente
+    if (widget.id == generacion) {
+      generacion++;
+      enLlamada = false;
+    }
   }
 
   void soltar() {
@@ -287,7 +301,10 @@ class _LlamadaGrupo extends State<LlamadaGrupo> {
   @override
   void dispose() {
     cerrada = true;
-    enLlamada = false;
+    if (widget.id == generacion) {
+      enLlamada = false;
+      sonidoNativo('timbre_parar');
+    }
     sub?.cancel();
     timbre?.cancel();
     limite?.cancel();
