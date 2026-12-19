@@ -186,25 +186,6 @@ class _VentanaPerdidas extends State<VentanaPerdidas> {
   static const _azulTxt = Color(0xFF1D5E94);
   static const _rojo = Color(0xFFC62828);
 
-  Widget boton(String texto, IconData ic, List<Color> grad, Color bordeC, Color txt, Color icono, VoidCallback f) => InkWell(
-        onTap: f,
-        borderRadius: BorderRadius.circular(10),
-        child: Container(
-          height: 42,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: bordeC, width: 1.2),
-            gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: grad, stops: const [0, .5, .52, 1]),
-          ),
-          child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-            Icon(ic, size: 20, color: icono),
-            const SizedBox(width: 5),
-            Text(texto, style: TextStyle(color: txt, fontWeight: FontWeight.w600, fontSize: 16)),
-          ]),
-        ),
-      );
-
   Widget tarjeta(Map e) {
     final u = '${e['de']}';
     final c = contacto(u);
@@ -240,38 +221,70 @@ class _VentanaPerdidas extends State<VentanaPerdidas> {
         ),
         const SizedBox(width: 8),
         SizedBox(
-          width: 112,
+          width: anchoBtn,
           child: Column(children: [
-            boton('Rellamar', Icons.call, const [Color(0xFF7ED65F), Color(0xFF4DB237), Color(0xFF3FA52C), Color(0xFF52BA3C)], const Color(0xFF2F7F1F), Colors.white, Colors.white, () => rellamar(e)),
+            imgBtn('pf_rellamar.png', () => rellamar(e)),
             const SizedBox(height: 8),
-            boton('Chat', Icons.chat_bubble, const [Color(0xFFF4FAFE), Color(0xFFD9ECF9), Color(0xFFC3E0F4), Color(0xFFD6EBF8)], const Color(0xFF8FB6D6), _azulTxt, const Color(0xFF2F8ACB), () => irAlChat(e)),
+            imgBtn('pf_chat.png', () => irAlChat(e)),
           ]),
         ),
       ]),
     );
   }
 
-  Widget pestanaBtn(String t, int i) {
+  double anchoBtn = 112;
+
+  Widget imgBtn(String n, VoidCallback f) => GestureDetector(
+        onTap: f,
+        behavior: HitTestBehavior.opaque,
+        child: Image.asset('assets/imagenes/$n', width: anchoBtn, fit: BoxFit.fitWidth, filterQuality: FilterQuality.medium),
+      );
+
+  // Las pestañas son tus imágenes; la elegida lleva un brillo azul y las demás van algo más apagadas
+  Widget pestanaBtn(String n, int i, {int? cuenta}) {
     final sel = pestana == i;
+    Widget im = Image.asset('assets/imagenes/$n', fit: BoxFit.fitWidth, filterQuality: FilterQuality.medium);
+    if (!sel) {
+      im = Opacity(
+        opacity: .82,
+        child: ColorFiltered(
+          colorFilter: const ColorFilter.matrix(<double>[
+            .75, .2, .05, 0, 0, //
+            .15, .8, .05, 0, 0,
+            .15, .2, .65, 0, 8,
+            0, 0, 0, 1, 0,
+          ]),
+          child: im,
+        ),
+      );
+    }
     return Expanded(
-      child: InkWell(
+      child: GestureDetector(
         onTap: () => setState(() => pestana = i),
-        borderRadius: BorderRadius.circular(22),
-        child: Container(
-          height: 46,
-          alignment: Alignment.center,
-          margin: const EdgeInsets.symmetric(horizontal: 5),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(22),
-            border: Border.all(color: sel ? const Color(0xFF8FD0F2) : const Color(0xFFB7CCDD), width: sel ? 2.5 : 1.2),
-            boxShadow: sel ? const [BoxShadow(color: Color(0x668FD0F2), blurRadius: 6)] : null,
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: sel ? const [Color(0xFFFFFFFF), Color(0xFFE3F3FC)] : const [Color(0xFFF1F8FD), Color(0xFFD8E8F4)],
+        behavior: HitTestBehavior.opaque,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 3),
+          child: Stack(clipBehavior: Clip.none, alignment: Alignment.center, children: [
+            DecoratedBox(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(40),
+                boxShadow: sel ? const [BoxShadow(color: Color(0x888FD0F2), blurRadius: 10, spreadRadius: 1)] : null,
+              ),
+              child: im,
             ),
-          ),
-          child: Text(t, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: azulOscuro)),
+            if (cuenta != null && cuenta > 0)
+              Positioned(
+                right: 4,
+                top: -2,
+                child: Container(
+                  constraints: const BoxConstraints(minWidth: 22, minHeight: 22),
+                  padding: const EdgeInsets.symmetric(horizontal: 5),
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(color: const Color(0xFFD32F2F), borderRadius: BorderRadius.circular(12), border: Border.all(color: Colors.white, width: 1.5)),
+                  child: Text('$cuenta', style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold)),
+                ),
+              ),
+          ]),
         ),
       ),
     );
@@ -286,31 +299,32 @@ class _VentanaPerdidas extends State<VentanaPerdidas> {
   @override
   Widget build(BuildContext context) {
     final mq = MediaQuery.of(context);
+    final w = mq.size.width;
+    final esc = w / 756; // tu maqueta mide 756 de ancho
+    anchoBtn = (w * 0.235).clamp(96.0, 150.0);
     final lista = visibles;
     final nNuevas = items.where((e) => e['leida'] != true).length;
+    final altoCab = 312 * esc;
     return Scaffold(
       backgroundColor: const Color(0xFFEAF4FB),
       body: MediaQuery(
         data: mq.copyWith(textScaler: TextScaler.noScaling),
-        child: Container(
-          decoration: const BoxDecoration(
-            gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFFD9ECF9), Color(0xFFF4FAFE)]),
-          ),
-          child: Column(children: [
-            Container(
-              padding: EdgeInsets.only(top: mq.viewPadding.top + 6, left: 4, right: 4, bottom: 14),
-              decoration: const BoxDecoration(
-                gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFF55BEEF), Color(0xFF8ED3F5)]),
+        child: Column(children: [
+          // Cabecera con tu fondo, flecha, menú y las tres pestañas
+          SizedBox(
+            width: w,
+            height: altoCab,
+            child: Stack(children: [
+              Positioned.fill(child: Image.asset('assets/imagenes/pf_cab.jpg', fit: BoxFit.fill, filterQuality: FilterQuality.high)),
+              Positioned(
+                left: 0,
+                top: 145 * esc - 24,
+                child: IconButton(onPressed: () => Navigator.pop(context), icon: const Icon(Icons.chevron_left, color: Colors.white, size: 36)),
               ),
-              child: Row(children: [
-                IconButton(onPressed: () => Navigator.pop(context), icon: const Icon(Icons.chevron_left, color: Colors.white, size: 38)),
-                Image.asset('assets/imagenes/ic_wlm.png', width: 42, height: 42),
-                const SizedBox(width: 8),
-                const Expanded(
-                  child: Text('Llamadas perdidas',
-                      style: TextStyle(color: Colors.white, fontSize: 25, fontWeight: FontWeight.w600, shadows: [Shadow(color: Color(0x66005A8C), blurRadius: 3, offset: Offset(0, 1))])),
-                ),
-                PopupMenuButton<String>(
+              Positioned(
+                right: 4,
+                top: 145 * esc - 24,
+                child: PopupMenuButton<String>(
                   icon: const Icon(Icons.more_vert, color: Colors.white, size: 30),
                   onSelected: (_) async {
                     await Perdidas.marcarLeidas();
@@ -320,67 +334,78 @@ class _VentanaPerdidas extends State<VentanaPerdidas> {
                     PopupMenuItem<String>(value: 'leidas', enabled: nNuevas > 0, child: const Text('Marcar todas como leídas')),
                   ],
                 ),
-              ]),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(10, 14, 10, 12),
-              child: Row(children: [
-                pestanaBtn('Todas (${_cuenta(null)})', 0),
-                pestanaBtn('Voz', 1),
-                pestanaBtn('Video', 2),
-              ]),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
-              child: SizedBox(
-                height: 48,
-                child: TextField(
-                  onChanged: (v) => setState(() => filtro = v),
-                  style: const TextStyle(fontSize: 17),
-                  decoration: InputDecoration(
-                    isDense: true,
-                    filled: true,
-                    fillColor: const Color(0xFFF4F9FD),
-                    hintText: 'Buscar en llamadas...',
-                    hintStyle: const TextStyle(color: Color(0xFF6B7B8B), fontSize: 17),
-                    suffixIcon: const Icon(Icons.search, size: 26, color: Color(0xFF4A5C6E)),
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 14),
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: const BorderSide(color: borde, width: 1.2)),
-                    enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: const BorderSide(color: borde, width: 1.2)),
-                    focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: const BorderSide(color: Color(0xFF55BEEF), width: 1.6)),
-                  ),
-                ),
               ),
-            ),
-            Expanded(
-              child: lista.isEmpty
-                  ? Center(
-                      child: Text(cargando ? 'Buscando llamadas perdidas...' : 'No hay llamadas perdidas.',
-                          style: const TextStyle(color: Color(0xFF5A6B7B), fontSize: 16)),
-                    )
-                  : ListView.builder(
-                      padding: const EdgeInsets.only(top: 2, bottom: 6),
-                      itemCount: lista.length,
-                      itemBuilder: (_, i) => tarjeta(lista[i]),
+              Positioned(
+                left: 24 * esc,
+                right: 24 * esc,
+                top: 222 * esc,
+                height: 66 * esc,
+                child: Row(children: [
+                  pestanaBtn('pf_todas.png', 0, cuenta: _cuenta(null)),
+                  pestanaBtn('pf_voz.png', 1),
+                  pestanaBtn('pf_video.png', 2),
+                ]),
+              ),
+            ]),
+          ),
+          // Cuerpo con tu fondo
+          Expanded(
+            child: Stack(children: [
+              Positioned.fill(child: Image.asset('assets/imagenes/pf_cuerpo.jpg', fit: BoxFit.fill, filterQuality: FilterQuality.high)),
+              Column(children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+                  child: SizedBox(
+                    height: 48,
+                    child: TextField(
+                      onChanged: (v) => setState(() => filtro = v),
+                      style: const TextStyle(fontSize: 17),
+                      decoration: InputDecoration(
+                        isDense: true,
+                        filled: true,
+                        fillColor: const Color(0xFFF4F9FD),
+                        hintText: 'Buscar en llamadas...',
+                        hintStyle: const TextStyle(color: Color(0xFF6B7B8B), fontSize: 17),
+                        suffixIcon: const Icon(Icons.search, size: 26, color: Color(0xFF4A5C6E)),
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 14),
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: const BorderSide(color: borde, width: 1.2)),
+                        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: const BorderSide(color: borde, width: 1.2)),
+                        focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: const BorderSide(color: Color(0xFF55BEEF), width: 1.6)),
+                      ),
                     ),
-            ),
-            Padding(
-              padding: EdgeInsets.fromLTRB(24, 2, 24, mq.viewPadding.bottom + 10),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                const Text('Publicidad', style: TextStyle(fontSize: 15, color: Color(0xFF6B7B8B))),
-                const SizedBox(height: 4),
-                InkWell(
-                  onTap: abrirBlog,
-                  child: Container(
-                    decoration: BoxDecoration(borderRadius: BorderRadius.circular(8), border: Border.all(color: borde, width: 1.2), color: Colors.white),
-                    clipBehavior: Clip.antiAlias,
-                    child: Image.asset('assets/imagenes/pub_blog.jpg', width: double.infinity, fit: BoxFit.fitWidth),
                   ),
                 ),
+                Expanded(
+                  child: lista.isEmpty
+                      ? Center(
+                          child: Text(cargando ? 'Buscando llamadas perdidas...' : 'No hay llamadas perdidas.',
+                              style: const TextStyle(color: Color(0xFF5A6B7B), fontSize: 16)),
+                        )
+                      : ListView.builder(
+                          padding: const EdgeInsets.only(top: 2, bottom: 6),
+                          itemCount: lista.length,
+                          itemBuilder: (_, i) => tarjeta(lista[i]),
+                        ),
+                ),
+                Padding(
+                  padding: EdgeInsets.fromLTRB(24, 2, 24, mq.viewPadding.bottom + 10),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    const Text('Publicidad', style: TextStyle(fontSize: 15, color: Color(0xFF4F6B85))),
+                    const SizedBox(height: 4),
+                    InkWell(
+                      onTap: abrirBlog,
+                      child: Container(
+                        decoration: BoxDecoration(borderRadius: BorderRadius.circular(8), border: Border.all(color: borde, width: 1.2), color: Colors.white),
+                        clipBehavior: Clip.antiAlias,
+                        child: Image.asset('assets/imagenes/pub_blog.jpg', width: double.infinity, fit: BoxFit.fitWidth),
+                      ),
+                    ),
+                  ]),
+                ),
               ]),
-            ),
-          ]),
-        ),
+            ]),
+          ),
+        ]),
       ),
     );
   }
