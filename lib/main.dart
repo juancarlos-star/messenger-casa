@@ -1529,7 +1529,9 @@ class _Chat extends State<Chat> {
     final ruta = await Navigator.push<String>(context, MaterialPageRoute(builder: (_) => const PantallaDibujo()));
     if (ruta == null || !mounted) return;
     final tamano = await File(ruta).length();
-    if (mounted) setState(() => pend = {'path': ruta, 'name': ruta.split('/').last, 'size': tamano, 'kind': 'image'});
+    if (!mounted) return;
+    setState(() => pend = {'path': ruta, 'name': ruta.split('/').last, 'size': tamano, 'kind': 'image'});
+    await enviar(); // "Enviar dibujo al chat": se manda ya (si hay texto escrito, va como comentario)
   }
 
   // ---------- Notas de voz ----------
