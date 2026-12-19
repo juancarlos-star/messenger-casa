@@ -6,8 +6,8 @@ import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 import 'main.dart';
 
-// Solo tu cuenta, y solo en llamadas con tu hijo
-bool puedeGrabar(String con) => yo.toLowerCase() == 'juan' && con.toLowerCase() == 'mathias';
+// Solo tu cuenta (en llamadas con cualquier contacto)
+bool puedeGrabar(String con) => yo.toLowerCase() == 'juan';
 
 Future<Directory> _carpeta(String n) async =>
     Directory('${(await getApplicationDocumentsDirectory()).path}/$n').create(recursive: true);
