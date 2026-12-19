@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'llamada.dart';
 import 'main.dart';
 
@@ -135,10 +136,14 @@ class _VentanaPerdidas extends State<VentanaPerdidas> {
 
   String nombre(String u) => '${contacto(u)?['display_name'] ?? u}';
 
+  // 19/12 0:57 (Hace unos momentos): la parte entre paréntesis solo en la última hora
   String fecha(int t) {
     final d = DateTime.fromMillisecondsSinceEpoch(t);
     String dos(int n) => n.toString().padLeft(2, '0');
-    return '${dos(d.day)}/${dos(d.month)}/${d.year}  •  ${dos(d.hour)}:${dos(d.minute)}:${dos(d.second)}';
+    final base = '${dos(d.day)}/${dos(d.month)} ${d.hour}:${dos(d.minute)}';
+    final min = DateTime.now().difference(d).inMinutes;
+    if (min < 0 || min >= 60) return base;
+    return '$base (${min < 2 ? 'Hace unos momentos' : 'Hace $min min'})';
   }
 
   String estadoTexto(String? s) => switch (s) {
@@ -178,20 +183,24 @@ class _VentanaPerdidas extends State<VentanaPerdidas> {
     refrescar();
   }
 
-  Widget boton(String texto, IconData ic, Color a, Color b, Color bordeC, VoidCallback f, {Color txt = Colors.white}) => InkWell(
+  static const _azulTxt = Color(0xFF1D5E94);
+  static const _rojo = Color(0xFFC62828);
+
+  Widget boton(String texto, IconData ic, List<Color> grad, Color bordeC, Color txt, Color icono, VoidCallback f) => InkWell(
         onTap: f,
+        borderRadius: BorderRadius.circular(10),
         child: Container(
-          height: 36,
+          height: 42,
           alignment: Alignment.center,
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(5),
-            border: Border.all(color: bordeC),
-            gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [a, b]),
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: bordeC, width: 1.2),
+            gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: grad, stops: const [0, .5, .52, 1]),
           ),
           child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-            Icon(ic, size: 16, color: txt),
+            Icon(ic, size: 20, color: icono),
             const SizedBox(width: 5),
-            Text(texto, style: TextStyle(color: txt, fontWeight: FontWeight.bold, fontSize: 13)),
+            Text(texto, style: TextStyle(color: txt, fontWeight: FontWeight.w600, fontSize: 16)),
           ]),
         ),
       );
@@ -200,55 +209,42 @@ class _VentanaPerdidas extends State<VentanaPerdidas> {
     final u = '${e['de']}';
     final c = contacto(u);
     final estado = '${c?['status'] ?? 'offline'}';
-    final nueva = e['leida'] != true;
     final video = e['video'] == true;
     return Container(
-      margin: const EdgeInsets.fromLTRB(10, 0, 10, 10),
+      margin: const EdgeInsets.fromLTRB(14, 0, 14, 12),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(6),
-        border: Border.all(color: nueva ? const Color(0xFFE0443A) : borde, width: nueva ? 1.4 : 1),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: const Color(0xFFE1ECF5)),
+        boxShadow: const [BoxShadow(color: Color(0x22000000), blurRadius: 6, offset: Offset(0, 2))],
       ),
-      padding: const EdgeInsets.all(10),
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
       child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
-        Avatar(u, (c?['avatar'] ?? 0) as int, 64, estado),
-        const SizedBox(width: 10),
+        Avatar(u, (c?['avatar'] ?? 0) as int, 72, estado),
+        const SizedBox(width: 12),
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 6, runSpacing: 3, children: [
-              Text(nombre(u), style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: azulOscuro)),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                decoration: BoxDecoration(borderRadius: BorderRadius.circular(9), border: Border.all(color: colorEstado(estado))),
-                child: Text(estadoTexto(estado), style: TextStyle(fontSize: 11, color: colorEstado(estado), fontWeight: FontWeight.w600)),
-              ),
-              if (nueva)
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                  color: const Color(0xFFD9382C),
-                  child: const Text('NUEVA', style: TextStyle(fontSize: 10, color: Colors.white, fontWeight: FontWeight.bold)),
-                ),
-            ]),
+            Text(nombre(u), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 20, color: Color(0xFF1A1A1A))),
             const SizedBox(height: 4),
             Row(children: [
-              Icon(video ? Icons.videocam : Icons.call_missed, size: 16, color: const Color(0xFFD9382C)),
-              const SizedBox(width: 4),
+              Icon(video ? Icons.missed_video_call : Icons.phone_missed, size: 20, color: _rojo),
+              const SizedBox(width: 5),
               Flexible(
-                child: Text(video ? 'Videollamada perdida' : 'Llamada de voz perdida',
-                    style: const TextStyle(color: Color(0xFFD9382C), fontWeight: FontWeight.bold, fontSize: 13)),
+                child: Text(video ? 'Videollamada perdida' : 'Llamada perdida',
+                    maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: _rojo, fontWeight: FontWeight.w500, fontSize: 16)),
               ),
             ]),
-            const SizedBox(height: 2),
-            Text(fecha(e['t'] as int), style: const TextStyle(fontSize: 12, color: Color(0xFF5A6B7B))),
+            const SizedBox(height: 3),
+            Text(fecha(e['t'] as int), style: const TextStyle(fontSize: 14, color: Color(0xFF5A6B7B))),
           ]),
         ),
         const SizedBox(width: 8),
         SizedBox(
-          width: 104,
+          width: 112,
           child: Column(children: [
-            boton('Rellamar', Icons.call, const Color(0xFF7BD35C), const Color(0xFF3E9E2A), const Color(0xFF2F7F1F), () => rellamar(e)),
-            const SizedBox(height: 6),
-            boton('Ir al chat', Icons.chat_bubble, const Color(0xFFEAF4FC), const Color(0xFFBBD8EE), borde, () => irAlChat(e), txt: azulOscuro),
+            boton('Rellamar', Icons.call, const [Color(0xFF7ED65F), Color(0xFF4DB237), Color(0xFF3FA52C), Color(0xFF52BA3C)], const Color(0xFF2F7F1F), Colors.white, Colors.white, () => rellamar(e)),
+            const SizedBox(height: 8),
+            boton('Chat', Icons.chat_bubble, const [Color(0xFFF4FAFE), Color(0xFFD9ECF9), Color(0xFFC3E0F4), Color(0xFFD6EBF8)], const Color(0xFF8FB6D6), _azulTxt, const Color(0xFF2F8ACB), () => irAlChat(e)),
           ]),
         ),
       ]),
@@ -260,23 +256,31 @@ class _VentanaPerdidas extends State<VentanaPerdidas> {
     return Expanded(
       child: InkWell(
         onTap: () => setState(() => pestana = i),
+        borderRadius: BorderRadius.circular(22),
         child: Container(
-          height: 34,
+          height: 46,
           alignment: Alignment.center,
-          margin: const EdgeInsets.only(right: 6),
+          margin: const EdgeInsets.symmetric(horizontal: 5),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(5),
-            border: Border.all(color: borde),
+            borderRadius: BorderRadius.circular(22),
+            border: Border.all(color: sel ? const Color(0xFF8FD0F2) : const Color(0xFFB7CCDD), width: sel ? 2.5 : 1.2),
+            boxShadow: sel ? const [BoxShadow(color: Color(0x668FD0F2), blurRadius: 6)] : null,
             gradient: LinearGradient(
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
-              colors: sel ? [const Color(0xFFA9D5F2), const Color(0xFF6FB5E4)] : [Colors.white, const Color(0xFFE3EFF8)],
+              colors: sel ? const [Color(0xFFFFFFFF), Color(0xFFE3F3FC)] : const [Color(0xFFF1F8FD), Color(0xFFD8E8F4)],
             ),
           ),
-          child: Text(t, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: azulOscuro)),
+          child: Text(t, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: azulOscuro)),
         ),
       ),
     );
+  }
+
+  Future<void> abrirBlog() async {
+    try {
+      await launchUrl(Uri.parse('https://jctecnologia.xyz'), mode: LaunchMode.externalApplication);
+    } catch (_) {}
   }
 
   @override
@@ -285,96 +289,98 @@ class _VentanaPerdidas extends State<VentanaPerdidas> {
     final lista = visibles;
     final nNuevas = items.where((e) => e['leida'] != true).length;
     return Scaffold(
-      backgroundColor: const Color(0xFFDDEBF7),
+      backgroundColor: const Color(0xFFEAF4FB),
       body: MediaQuery(
         data: mq.copyWith(textScaler: TextScaler.noScaling),
-        child: Column(children: [
-          Container(
-            padding: EdgeInsets.only(top: mq.viewPadding.top + 8, left: 8, right: 10, bottom: 10),
-            decoration: const BoxDecoration(
-              gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFF6CC3F0), Color(0xFF3BB2EA)]),
+        child: Container(
+          decoration: const BoxDecoration(
+            gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFFD9ECF9), Color(0xFFF4FAFE)]),
+          ),
+          child: Column(children: [
+            Container(
+              padding: EdgeInsets.only(top: mq.viewPadding.top + 6, left: 4, right: 4, bottom: 14),
+              decoration: const BoxDecoration(
+                gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFF55BEEF), Color(0xFF8ED3F5)]),
+              ),
+              child: Row(children: [
+                IconButton(onPressed: () => Navigator.pop(context), icon: const Icon(Icons.chevron_left, color: Colors.white, size: 38)),
+                Image.asset('assets/imagenes/ic_perdidas.png', width: 42, height: 42),
+                const SizedBox(width: 8),
+                const Expanded(
+                  child: Text('Llamadas perdidas',
+                      style: TextStyle(color: Colors.white, fontSize: 25, fontWeight: FontWeight.w600, shadows: [Shadow(color: Color(0x66005A8C), blurRadius: 3, offset: Offset(0, 1))])),
+                ),
+                PopupMenuButton<String>(
+                  icon: const Icon(Icons.more_vert, color: Colors.white, size: 30),
+                  onSelected: (_) async {
+                    await Perdidas.marcarLeidas();
+                    refrescar();
+                  },
+                  itemBuilder: (_) => [
+                    PopupMenuItem<String>(value: 'leidas', enabled: nNuevas > 0, child: const Text('Marcar todas como leídas')),
+                  ],
+                ),
+              ]),
             ),
-            child: Row(children: [
-              IconButton(onPressed: () => Navigator.pop(context), icon: const Icon(Icons.arrow_back, color: Colors.white)),
-              Image.asset('assets/imagenes/ic_perdidas.png', width: 34, height: 34),
-              const SizedBox(width: 8),
-              const Expanded(
-                child: Text('Llamadas perdidas', style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold)),
-              ),
-              if (nNuevas > 0)
-                Container(
-                  margin: const EdgeInsets.only(right: 8),
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                  decoration: BoxDecoration(color: const Color(0xFFD9382C), borderRadius: BorderRadius.circular(10)),
-                  child: Text('$nNuevas', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(10, 14, 10, 12),
+              child: Row(children: [
+                pestanaBtn('Todas (${_cuenta(null)})', 0),
+                pestanaBtn('Voz', 1),
+                pestanaBtn('Video', 2),
+              ]),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
+              child: SizedBox(
+                height: 48,
+                child: TextField(
+                  onChanged: (v) => setState(() => filtro = v),
+                  style: const TextStyle(fontSize: 17),
+                  decoration: InputDecoration(
+                    isDense: true,
+                    filled: true,
+                    fillColor: const Color(0xFFF4F9FD),
+                    hintText: 'Buscar en llamadas...',
+                    hintStyle: const TextStyle(color: Color(0xFF6B7B8B), fontSize: 17),
+                    suffixIcon: const Icon(Icons.search, size: 26, color: Color(0xFF4A5C6E)),
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 14),
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: const BorderSide(color: borde, width: 1.2)),
+                    enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: const BorderSide(color: borde, width: 1.2)),
+                    focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: const BorderSide(color: Color(0xFF55BEEF), width: 1.6)),
+                  ),
                 ),
-            ]),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(10, 10, 4, 8),
-            child: Row(children: [
-              pestanaBtn('Todas (${_cuenta(null)})', 0),
-              pestanaBtn('Audio (${_cuenta(false)})', 1),
-              pestanaBtn('Video (${_cuenta(true)})', 2),
-            ]),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(10, 0, 10, 8),
-            child: Row(children: [
-              Expanded(
-                child: SizedBox(
-                  height: 38,
-                  child: TextField(
-                    onChanged: (v) => setState(() => filtro = v),
-                    decoration: InputDecoration(
-                      isDense: true,
-                      filled: true,
-                      fillColor: Colors.white,
-                      hintText: 'Buscar por nombre...',
-                      prefixIcon: const Icon(Icons.search, size: 20),
-                      contentPadding: EdgeInsets.zero,
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(5), borderSide: const BorderSide(color: borde)),
-                      enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(5), borderSide: const BorderSide(color: borde)),
+              ),
+            ),
+            Expanded(
+              child: lista.isEmpty
+                  ? Center(
+                      child: Text(cargando ? 'Buscando llamadas perdidas...' : 'No hay llamadas perdidas.',
+                          style: const TextStyle(color: Color(0xFF5A6B7B), fontSize: 16)),
+                    )
+                  : ListView.builder(
+                      padding: const EdgeInsets.only(top: 2, bottom: 6),
+                      itemCount: lista.length,
+                      itemBuilder: (_, i) => tarjeta(lista[i]),
                     ),
+            ),
+            Padding(
+              padding: EdgeInsets.fromLTRB(24, 2, 24, mq.viewPadding.bottom + 10),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                const Text('Publicidad', style: TextStyle(fontSize: 15, color: Color(0xFF6B7B8B))),
+                const SizedBox(height: 4),
+                InkWell(
+                  onTap: abrirBlog,
+                  child: Container(
+                    decoration: BoxDecoration(borderRadius: BorderRadius.circular(8), border: Border.all(color: borde, width: 1.2), color: Colors.white),
+                    clipBehavior: Clip.antiAlias,
+                    child: Image.asset('assets/imagenes/pub_blog.jpg', width: double.infinity, fit: BoxFit.fitWidth),
                   ),
                 ),
-              ),
-              const SizedBox(width: 8),
-              InkWell(
-                onTap: nNuevas == 0
-                    ? null
-                    : () async {
-                        await Perdidas.marcarLeidas();
-                        refrescar();
-                      },
-                child: Container(
-                  height: 38,
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(5),
-                    border: Border.all(color: borde),
-                    gradient: const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Colors.white, Color(0xFFD9E9F6)]),
-                  ),
-                  child: Text('Marcar leídas',
-                      style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: nNuevas == 0 ? Colors.grey : azulOscuro)),
-                ),
-              ),
-            ]),
-          ),
-          Expanded(
-            child: lista.isEmpty
-                ? Center(
-                    child: Text(cargando ? 'Buscando llamadas perdidas...' : 'No hay llamadas perdidas.',
-                        style: const TextStyle(color: Color(0xFF5A6B7B), fontSize: 15)),
-                  )
-                : ListView.builder(
-                    padding: EdgeInsets.only(top: 2, bottom: mq.viewPadding.bottom + 10),
-                    itemCount: lista.length,
-                    itemBuilder: (_, i) => tarjeta(lista[i]),
-                  ),
-          ),
-        ]),
+              ]),
+            ),
+          ]),
+        ),
       ),
     );
   }

@@ -1759,7 +1759,7 @@ class _Chat extends State<Chat> {
     } else if (m['type'] == 'video') {
       adj = miniaturaVideo(f);
     } else if (m['type'] == 'audio' || '${f['name']}'.startsWith('nota_de_voz')) {
-      adj = NotaVoz(f);
+      adj = NotaVoz(f, key: ValueKey('nota-${m['id'] ?? f['url']}'));
     } else {
       adj = InkWell(
         onTap: () => abrirArchivo(f),
@@ -2153,25 +2153,30 @@ class _Chat extends State<Chat> {
     );
   }
 
-  // verde = Voz a texto, azul = Enviar. Mitad de arriba clara y mitad de abajo algo más intensa, con borde fino.
+  // verde = Voz a texto, azul = Enviar. Colores tomados de la imagen de referencia:
+  // arriba casi blanco que va oscureciendo, corte nítido a la mitad y abajo se aclara, con línea blanca interior.
   Widget boton(bool verde, Widget etiqueta, VoidCallback? alTocar, {bool rojo = false}) {
-    final radio = BorderRadius.circular(11);
+    final radio = BorderRadius.circular(12);
     final colores = verde
-        ? const [Color(0xFFE3F7E5), Color(0xFFA6DDA7), Color(0xFF80CC82), Color(0xFFBBEBBC)]
-        : const [Color(0xFFF2F8FC), Color(0xFFC1DFF7), Color(0xFFABD2F1), Color(0xFFCAE4F6)];
+        ? const [Color(0xFFDFF5E0), Color(0xFF9CD99E), Color(0xFF7CC57E), Color(0xFF81CF83), Color(0xFFAADFAB)]
+        : const [Color(0xFFF2F7FB), Color(0xFFC4E3F8), Color(0xFFADD2EF), Color(0xFFABD2F1), Color(0xFFCFE6F4)];
     return InkWell(
       borderRadius: radio,
       onTap: alTocar,
       child: Container(
-        alignment: Alignment.center,
-        padding: const EdgeInsets.symmetric(horizontal: 6),
         decoration: BoxDecoration(
           borderRadius: radio,
-          border: Border.all(color: verde ? const Color(0xFF7EA684) : const Color(0xFF8FAABC), width: 1.5),
-          gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: colores, stops: const [0, .5, .5, 1]),
+          border: Border.all(color: verde ? const Color(0xFF70A476) : const Color(0xFF87A1B2), width: 1.5),
+          gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: colores, stops: const [0, .47, .5, .55, 1]),
         ),
         foregroundDecoration: rojo ? BoxDecoration(borderRadius: radio, color: Colors.red.withOpacity(.35)) : null,
-        child: FittedBox(fit: BoxFit.scaleDown, child: etiqueta),
+        child: Container(
+          margin: const EdgeInsets.all(1),
+          alignment: Alignment.center,
+          padding: const EdgeInsets.symmetric(horizontal: 6),
+          decoration: BoxDecoration(borderRadius: BorderRadius.circular(10.5), border: Border.all(color: const Color(0x99FFFFFF))),
+          child: FittedBox(fit: BoxFit.scaleDown, child: etiqueta),
+        ),
       ),
     );
   }
@@ -2375,6 +2380,25 @@ class _NotaVozState extends State<NotaVoz> {
 
   void pausar() {
     p?.pause();
+  }
+
+  // Si Flutter reutiliza este widget para otro mensaje, se descarta lo cargado del anterior
+  @override
+  void didUpdateWidget(NotaVoz old) {
+    super.didUpdateWidget(old);
+    if (old.f['url'] != widget.f['url']) {
+      for (final x in subs) {
+        x.cancel();
+      }
+      subs.clear();
+      p?.dispose();
+      p = null;
+      ruta = null;
+      sonando = false;
+      cargando = false;
+      dur = Duration.zero;
+      pos = Duration.zero;
+    }
   }
 
   Future<void> alternar() async {
