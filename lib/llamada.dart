@@ -20,7 +20,49 @@ String quienLlama = '';
 bool finLlamada = false, contestarYa = false;
 DateTime ofertaHora = DateTime.now();
 
+// Lo que se pulsó (Atender / Colgar) en la tarjeta de llamada de Android
+Future<String> _respuestaNativa() async {
+  try {
+    return '${await nativo.invokeMethod('ajuste', 'respuesta') ?? ''}';
+  } catch (_) {
+    return '';
+  }
+}
+
+// Aplica esa respuesta a la llamada que ya está sonando (al volver a abrir la app)
+Future<void> revisarRespuesta() async {
+  if (!enLlamada || ofertaActual.isEmpty) return;
+  final r = await _respuestaNativa();
+  if (r == 'ok') {
+    contestarYa = true;
+    eventos.add({'type': 'boton_contestar'});
+    Future.delayed(const Duration(milliseconds: 900), () => eventos.add({'type': 'boton_contestar'}));
+  } else if (r == 'no') {
+    botonLlamada(false);
+  }
+}
+
+class _ObservadorLlamada with WidgetsBindingObserver {
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState e) {
+    if (e == AppLifecycleState.resumed) revisarRespuesta();
+  }
+}
+
+// Espera a que la app esté delante: Android no deja usar micro y cámara desde segundo plano
+Future<void> primerPlano() async {
+  for (var i = 0; i < 60; i++) {
+    final s = WidgetsBinding.instance.lifecycleState;
+    if (s == null || s == AppLifecycleState.resumed) break;
+    await Future.delayed(const Duration(milliseconds: 100));
+  }
+  await Future.delayed(const Duration(milliseconds: 300));
+}
+
+bool _leyendoRespuesta = false;
+
 void botonLlamada(bool ok) {
+  _respuestaNativa(); // vacía lo guardado para que no afecte a la próxima llamada
   if (ok) {
     contestarYa = true;
     eventos.add({'type': 'boton_contestar'});
@@ -34,7 +76,8 @@ void quitarVentana() => nativo.invokeMethod('quitarLlamada').catchError((_) => n
 
 void escucharLlamadas() {
   if (yo.toLowerCase() == 'juan') subirPendientes();
-  eventos.stream.listen((e) {
+  WidgetsBinding.instance.addObserver(_ObservadorLlamada());
+  eventos.stream.listen((e) async {
     if (e['type'] != 'signal') return;
     final d = e['data'] as Map;
     // Se apunta aquí porque la pantalla de llamada puede no estar creada todavía
@@ -52,6 +95,7 @@ void escucharLlamadas() {
       if (d['sdp'] == ofertaActual) return; // la misma llamada reenviada: se ignora
       return senal(e['from'], {'k': 'end'});
     }
+    if (_leyendoRespuesta) return; // la misma llamada reenviada mientras se prepara
     ofertaActual = '${d['sdp']}';
     candidatos.clear();
     quienLlama = '${e['from']}';
@@ -64,6 +108,18 @@ void escucharLlamadas() {
     if (s != null && s != AppLifecycleState.resumed) {
       nativo.invokeMethod('llamada', {'nombre': quienLlama, 'video': d['video'] == true}).catchError((_) => null);
     }
+    // Si ya se pulsó Atender o Colgar en la tarjeta (app cerrada), se aplica a esta llamada
+    _leyendoRespuesta = true;
+    final r = await _respuestaNativa();
+    _leyendoRespuesta = false;
+    if (r == 'no') {
+      senal(quienLlama, {'k': 'end'});
+      finLlamada = true;
+      ofertaActual = '';
+      quitarVentana();
+      return;
+    }
+    if (r == 'ok') contestarYa = true;
     abrir(e['from'], e['from'], d['video'] == true, d);
   });
 }
@@ -222,7 +278,10 @@ class _Llamada extends State<Llamada> with WidgetsBindingObserver {
       quitarVentana();
       estado = 'Conectando...';
     });
-    conectarMedios();
+    // Primero se espera a tener la app delante; si no, el micrófono falla y la llamada se cierra
+    primerPlano().then((_) {
+      if (!cerrada) conectarMedios();
+    });
   }
 
   // Botón de grabar: empieza o detiene, sin avisar al otro
@@ -296,6 +355,7 @@ class _Llamada extends State<Llamada> with WidgetsBindingObserver {
     cerrada = true;
     enLlamada = false;
     ofertaActual = '';
+    _respuestaNativa(); // lo pulsado en la tarjeta ya no vale
     sub?.cancel();
     timbre?.cancel();
     limite?.cancel();
