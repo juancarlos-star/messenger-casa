@@ -233,7 +233,7 @@ Future<void> main() async {
   WidgetsBinding.instance.addPostFrameCallback((_) => guiaPermisos());
 }
 
-// ---------- Avatar con marco de cristal (el color indica el estado) ----------
+// ---------- Avatar con el marco de cristal de la ventana de contactos (el color indica el estado) ----------
 class Avatar extends StatelessWidget {
   final String usuario;
   final int version;
@@ -243,40 +243,28 @@ class Avatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = colorEstado(estado);
-    final r = tam * 0.14;
-    final fondo = Container(
-      decoration: const BoxDecoration(
-          gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFF8CC0EE), Color(0xFF2E6DB4)])),
-      child: Icon(Icons.person, size: tam * 0.8, color: const Color(0xFFD6E9FB)),
-    );
-    return Container(
+    final marco = switch (estado) { 'busy' => 'ocupado', 'away' => 'ausente', 'available' => 'disponible', _ => 'off' };
+    return SizedBox(
       width: tam,
       height: tam,
-      padding: EdgeInsets.all(tam * 0.06),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(r + 3),
-        gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [Color.lerp(c, Colors.white, .5)!, c, Color.lerp(c, Colors.black, .3)!]),
-        boxShadow: const [BoxShadow(color: Color(0x55000000), blurRadius: 3, offset: Offset(1, 2))],
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(r),
-        child: Stack(fit: StackFit.expand, children: [
-          version == 0
-              ? fondo
-              : Image.network('https://$host/api/avatar/$usuario?v=$version',
+      child: Stack(children: [
+        Positioned.fill(child: Image.asset('assets/imagenes/marco_$marco.png', fit: BoxFit.fill, filterQuality: FilterQuality.medium)),
+        if (version != 0)
+          Positioned(
+            left: tam * .122,
+            top: tam * .112,
+            right: tam * .153,
+            bottom: tam * .16,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(tam * .034),
+              child: Image.network('https://$host/api/avatar/$usuario?v=$version',
                   headers: {'Authorization': 'Bearer $token'},
                   fit: BoxFit.cover,
                   cacheWidth: (tam * 3).round(),
-                  errorBuilder: (_, __, ___) => fondo),
-          const DecoratedBox(
-              decoration: BoxDecoration(
-                  gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.center, colors: [Color(0x59FFFFFF), Color(0x00FFFFFF)]))),
-        ]),
-      ),
+                  errorBuilder: (_, __, ___) => const SizedBox()),
+            ),
+          ),
+      ]),
     );
   }
 }
@@ -2160,23 +2148,35 @@ class _Chat extends State<Chat> {
     );
   }
 
-  Widget boton(String img, Widget etiqueta, VoidCallback? alTocar, {bool rojo = false}) => InkWell(
-        onTap: alTocar,
-        child: ColorFiltered(
-          colorFilter: ColorFilter.mode(rojo ? Colors.red.withOpacity(.45) : Colors.transparent, BlendMode.srcATop),
-          child: Stack(fit: StackFit.expand, children: [
-            Image.asset('assets/imagenes/$img', fit: BoxFit.fill, centerSlice: const Rect.fromLTRB(32, 24, 364, 92), filterQuality: FilterQuality.medium),
-            Center(child: Padding(padding: const EdgeInsets.symmetric(horizontal: 6), child: FittedBox(fit: BoxFit.scaleDown, child: etiqueta))),
-          ]),
+  // verde = Voz a texto, azul = Enviar. Mitad de arriba clara y mitad de abajo algo más intensa, con borde fino.
+  Widget boton(bool verde, Widget etiqueta, VoidCallback? alTocar, {bool rojo = false}) {
+    final radio = BorderRadius.circular(11);
+    final colores = verde
+        ? const [Color(0xFFE3F7E5), Color(0xFFA6DDA7), Color(0xFF80CC82), Color(0xFFBBEBBC)]
+        : const [Color(0xFFF2F8FC), Color(0xFFC1DFF7), Color(0xFFABD2F1), Color(0xFFCAE4F6)];
+    return InkWell(
+      borderRadius: radio,
+      onTap: alTocar,
+      child: Container(
+        alignment: Alignment.center,
+        padding: const EdgeInsets.symmetric(horizontal: 6),
+        decoration: BoxDecoration(
+          borderRadius: radio,
+          border: Border.all(color: verde ? const Color(0xFF7EA684) : const Color(0xFF8FAABC), width: 1.5),
+          gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: colores, stops: const [0, .5, .5, 1]),
         ),
-      );
+        foregroundDecoration: rojo ? BoxDecoration(borderRadius: radio, color: Colors.red.withOpacity(.35)) : null,
+        child: FittedBox(fit: BoxFit.scaleDown, child: etiqueta),
+      ),
+    );
+  }
 
   Widget botonVoz() => boton(
-        'btn_voz_texto_vacio.png',
+        true,
         Row(mainAxisSize: MainAxisSize.min, children: [
-          const Icon(Icons.mic, color: Colors.white, size: 30),
+          const Icon(Icons.mic, color: Color(0xFF0A3D12), size: 30),
           const SizedBox(width: 4),
-          Text(dictando ? 'Enviar dictado' : 'Voz a texto', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 24)),
+          Text(dictando ? 'Enviar dictado' : 'Voz a texto', style: const TextStyle(color: Color(0xFF0A3D12), fontWeight: FontWeight.w600, fontSize: 24)),
         ]),
         dictar,
         rojo: dictando,
@@ -2185,8 +2185,8 @@ class _Chat extends State<Chat> {
   Widget botonEnviar() => Opacity(
         opacity: subiendo ? .4 : 1,
         child: boton(
-          'btn_enviar_vacio.png',
-          const Text('Enviar', style: TextStyle(color: Color(0xFF1F3F66), fontWeight: FontWeight.bold, fontSize: 28)),
+          false,
+          const Text('Enviar', style: TextStyle(color: Color(0xFF0A2D58), fontWeight: FontWeight.bold, fontSize: 28)),
           subiendo
               ? null
               : () {
