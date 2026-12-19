@@ -10,6 +10,7 @@ import 'grabar.dart';
 import 'llamada.dart';
 import 'llamada_grupo.dart';
 import 'perdidas.dart';
+import 'hojas.dart';
 import 'permisos.dart';
 import 'presencia.dart';
 import 'push.dart';
@@ -1658,44 +1659,28 @@ class _Chat extends State<Chat> {
     }
   }
 
-  void menuAdjuntar() => showModalBottomSheet(
-        context: context,
-        builder: (ctx) => SafeArea(
-          child: Wrap(children: [
-            ListTile(
-              leading: const Icon(Icons.photo_library),
-              title: const Text('Fotos y vídeos'),
-              onTap: () {
-                Navigator.pop(ctx);
-                adjuntar(FileType.media);
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.photo_camera),
-              title: const Text('Tomar foto'),
-              onTap: () {
-                Navigator.pop(ctx);
-                camara(false);
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.videocam),
-              title: const Text('Grabar vídeo'),
-              onTap: () {
-                Navigator.pop(ctx);
-                camara(true);
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.description),
-              title: const Text('Documento o archivo'),
-              onTap: () {
-                Navigator.pop(ctx);
-                adjuntar(FileType.any);
-              },
-            ),
-          ]),
-        ),
+  void menuAdjuntar() => hojaWlm(
+        context,
+        titulo: 'Compartir / Enviar archivo',
+        colorTitulo: const Color(0xFF135A99),
+        filas: (hoja) => [
+          FilaHoja('ic_fotos_videos', 'Fotos y vídeos', () {
+            Navigator.pop(hoja);
+            adjuntar(FileType.media);
+          }),
+          FilaHoja('ic_tomar_foto', 'Tomar foto', () {
+            Navigator.pop(hoja);
+            camara(false);
+          }),
+          FilaHoja('ic_grabar_video', 'Grabar vídeo', () {
+            Navigator.pop(hoja);
+            camara(true);
+          }),
+          FilaHoja('ic_documento', 'Documento o archivo', () {
+            Navigator.pop(hoja);
+            adjuntar(FileType.any);
+          }, ultima: true),
+        ],
       );
 
   Future<void> abrirArchivo(Map f) async {

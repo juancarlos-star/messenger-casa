@@ -304,7 +304,7 @@ class _VentanaPerdidas extends State<VentanaPerdidas> {
               ),
               child: Row(children: [
                 IconButton(onPressed: () => Navigator.pop(context), icon: const Icon(Icons.chevron_left, color: Colors.white, size: 38)),
-                Image.asset('assets/imagenes/ic_perdidas.png', width: 42, height: 42),
+                Image.asset('assets/imagenes/ic_wlm.png', width: 42, height: 42),
                 const SizedBox(width: 8),
                 const Expanded(
                   child: Text('Llamadas perdidas',

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'llamada.dart';
 import 'main.dart';
+import 'hojas.dart';
 
 const _nombres = {'memoria': 'Memoria', 'damas': 'Damas', 'tres': 'Tres en raya'};
 bool _abierto = false;
@@ -16,23 +17,38 @@ Map<String, dynamic> _nuevo(String j, String a, String b) => {
       'vistas': <int>[], 'hechas': <int>[], 'pts': [0, 0], 'sigue': -1,
     };
 
-void menuJuegos(BuildContext c, String con) => showModalBottomSheet(
-      context: c,
-      builder: (hoja) => SafeArea(
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          for (final j in _nombres.entries)
-            ListTile(
-              leading: const Icon(Icons.sports_esports),
-              title: Text(j.value),
-              onTap: () {
-                Navigator.pop(hoja);
-                final e = _nuevo(j.key, yo, con);
-                _enviar(con, 'invita', e);
-                Navigator.push(c, MaterialPageRoute(builder: (_) => Juego(con, e, false)));
-              },
-            ),
-        ]),
-      ),
+const _subtitulos = {'memoria': 'Juega con tus contactos', 'damas': 'Partida clásica de damas', 'tres': 'Tres en línea rápido'};
+const _iconosJuego = {'memoria': 'ic_juego_memoria', 'damas': 'ic_juego_damas', 'tres': 'ic_juego_tres'};
+
+void menuJuegos(BuildContext c, String con) => hojaWlm(
+      c,
+      titulo: 'Juegos de Messenger',
+      colorTitulo: const Color(0xFF123F5E),
+      filas: (hoja) {
+        var sel = 0; // la fila marcada sigue al dedo, como el resaltado de Messenger
+        return [
+          StatefulBuilder(
+            builder: (_, marcar) => Column(mainAxisSize: MainAxisSize.min, children: [
+              for (final (i, j) in _nombres.entries.indexed)
+                FilaHoja(
+                  _iconosJuego[j.key]!,
+                  j.value,
+                  () {
+                    Navigator.pop(hoja);
+                    final e = _nuevo(j.key, yo, con);
+                    _enviar(con, 'invita', e);
+                    Navigator.push(c, MaterialPageRoute(builder: (_) => Juego(con, e, false)));
+                  },
+                  subtitulo: _subtitulos[j.key],
+                  grande: true,
+                  resaltada: sel == i,
+                  ultima: i == _nombres.length - 1,
+                  alPresionar: () => marcar(() => sel = i),
+                ),
+            ]),
+          ),
+        ];
+      },
     );
 
 Future<void> invitacionJuego(String de, Map d) async {
