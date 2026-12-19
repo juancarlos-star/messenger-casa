@@ -40,6 +40,18 @@ object Emergente {
     @Volatile var pendiente: String? = null
     var alTocar: (() -> Unit)? = null
     var alPulsar: ((Boolean) -> Unit)? = null
+
+    // Lo que se pulsó en la tarjeta de llamada ("ok" = Atender, "no" = Colgar).
+    // Dart lo recoge cuando la app ya está abierta y la llamada está sonando.
+    @Volatile var respuesta: String? = null
+    @Volatile var respuestaHasta = 0L
+
+    fun tomarRespuesta(): String {
+        val r = respuesta
+        val vale = r != null && System.currentTimeMillis() < respuestaHasta
+        respuesta = null
+        return if (vale) r!! else ""
+    }
     private var ventana: View? = null
 
     fun quitarLlamada(c: Context) {
@@ -76,6 +88,7 @@ object Emergente {
     // Tarjeta de llamada entrante sobre el fondo "emergente_llamada" (ya trae los botones Atender y Colgar)
     fun llamada(c: Context, usuario: String, video: Boolean) {
         if (!puede(c)) return
+        pendiente = null // un chat que quedó pendiente no debe abrirse encima de la llamada
         thread {
             val (nombre, foto) = datos(c, usuario)
             val sin = BitmapFactory.Options().apply { inScaled = false; inMutable = true }
@@ -124,13 +137,17 @@ object Emergente {
                 val x = e.x / ancho * 1292f
                 val y = e.y / alto * 768f
                 quitarLlamada(c)
-                if (y in 487f..683f && x in 55f..625f) {
-                    alPulsar?.invoke(true)
-                } else if (y in 487f..683f && x in 665f..1235f) {
-                    alPulsar?.invoke(false)
+                val atender = y in 487f..683f && x in 55f..625f
+                val colgar = y in 487f..683f && x in 665f..1235f
+                if (atender || colgar) {
+                    respuesta = if (atender) "ok" else "no"
+                    respuestaHasta = System.currentTimeMillis() + 45000
                 }
-                // Los botones no abren nada; tocar en cualquier otro sitio abre la pantalla de la llamada sin contestar
-                if (!(y in 487f..683f && (x in 55f..625f || x in 665f..1235f)) || x in 55f..625f) {
+                pendiente = null
+                // Colgar: si la app ya está viva se avisa al momento; si no, Dart lo aplica cuando llegue la llamada
+                if (colgar) alPulsar?.invoke(false)
+                // Atender (y tocar fuera de los botones) abre la app; la llamada se contesta ya con la app delante
+                if (!colgar) {
                     c.packageManager.getLaunchIntentForPackage(c.packageName)?.let {
                         c.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                     }
@@ -182,6 +199,7 @@ object Emergente {
     fun ajuste(a: Activity, cual: String): Any {
         val paquete = Uri.parse("package:" + a.packageName)
         val detalles = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, paquete)
+        if (cual == "respuesta") return tomarRespuesta()
         val marca = Build.MANUFACTURER.lowercase()
         val xiaomi = marca.contains("xiaomi") || marca.contains("redmi") || marca.contains("poco")
         if (cual == "info") return mapOf("superponer" to puede(a), "xiaomi" to xiaomi, "bateria" to sinRestriccion(a))
