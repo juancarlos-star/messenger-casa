@@ -31,6 +31,7 @@ import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.ImageView
 import org.json.JSONArray
+import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import kotlin.concurrent.thread
@@ -60,7 +61,10 @@ object Emergente {
         ventana = null
     }
 
-    private fun datos(c: Context, usuario: String): Triple<String, Bitmap?, String> {
+    private class Contacto(val nombre: String, val foto: Bitmap?, val estado: String, val usuario: String)
+
+    private fun datos(c: Context, usuario: String): Contacto {
+        var nick = usuario
         var nombre = usuario
         var foto: Bitmap? = null
         var estado = "offline"
@@ -74,7 +78,7 @@ object Emergente {
                 if (x.optString("username") != usuario && x.optString("display_name") != usuario) continue
                 nombre = x.optString("display_name", usuario)
                 estado = x.optString("status", "offline")
-                val nick = x.optString("username")
+                nick = x.optString("username")
                 val v = x.optLong("avatar", 0L)
                 if (v > 0) {
                     val f = java.io.File(c.filesDir, "foto_" + nick + "_" + v)
@@ -85,7 +89,7 @@ object Emergente {
             }
         } catch (_: Exception) {
         }
-        return Triple(nombre, foto, estado)
+        return Contacto(nombre, foto, estado, nick)
     }
 
 
@@ -132,7 +136,10 @@ object Emergente {
         if (!puede(c)) return
         pendiente = null // un chat que quedó pendiente no debe abrirse encima de la llamada
         thread {
-            val (nombre, foto, estado) = datos(c, usuario)
+            val d = datos(c, usuario)
+            val nombre = d.nombre
+            val foto = d.foto
+            val estado = d.estado
             val sin = BitmapFactory.Options().apply { inScaled = false; inMutable = true }
             val img = BitmapFactory.decodeResource(c.resources, R.drawable.emergente_fondo, sin)
             val l = Canvas(img)
@@ -144,11 +151,11 @@ object Emergente {
             l.drawText(TextUtils.ellipsize(nombre, tp, 740f, TextUtils.TruncateAt.END).toString(), 450f, 305f, tp)
             val sub = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 58f; color = Color.rgb(60, 75, 95) }
             l.drawText(if (video) "Videollamada entrante" else "Llamada entrante", 450f, 400f, sub)
-            principal.post { enLlamada(c, img) }
+            principal.post { enLlamada(c, img, d.usuario) }
         }
     }
 
-    private fun enLlamada(c: Context, imagen: Bitmap) {
+    private fun enLlamada(c: Context, imagen: Bitmap, de: String) {
         quitarLlamada(c)
         val wm = c.getSystemService(Context.WINDOW_SERVICE) as WindowManager
         // Un aviso de mensaje (p. ej. "Llamada perdida") no puede quedar tapando los botones de Atender y Colgar
@@ -184,7 +191,10 @@ object Emergente {
                 }
                 pendiente = null
                 // Colgar: si la app ya está viva se avisa al momento; si no, Dart lo aplica cuando llegue la llamada
-                if (colgar) alPulsar?.invoke(false)
+                if (colgar) {
+                    alPulsar?.invoke(false)
+                    rechazarEnServidor(c, de) // avisa al que llama aunque la app no pueda hacerlo
+                }
                 // Atender (y tocar fuera de los botones) abre la app; la llamada se contesta ya con la app delante
                 if (atender) alPulsar?.invoke(true)
                 if (!colgar) {
@@ -206,6 +216,27 @@ object Emergente {
         principal.postDelayed({ if (ventana === marco) quitarLlamada(c) }, 50000)
     }
     private const val BASE = "https://msn.jctecnologia.xyz/api/"
+
+    // Colgar desde la tarjeta: se le dice directamente al servidor, para que el que llama lo sepa al momento
+    private fun rechazarEnServidor(c: Context, de: String) {
+        if (de.isEmpty()) return
+        thread {
+            try {
+                val token = c.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE).getString("flutter.token", "") ?: ""
+                val h = URL(BASE + "llamada/rechazar").openConnection() as HttpURLConnection
+                h.requestMethod = "POST"
+                h.doOutput = true
+                h.setRequestProperty("Authorization", "Bearer $token")
+                h.setRequestProperty("Content-Type", "application/json")
+                h.connectTimeout = 4000
+                h.readTimeout = 4000
+                h.outputStream.use { it.write(JSONObject().put("de", de).toString().toByteArray()) }
+                h.responseCode
+                h.disconnect()
+            } catch (_: Exception) {
+            }
+        }
+    }
     private val principal = Handler(Looper.getMainLooper())
     private var actual: View? = null
     private var ultimoTexto = ""
