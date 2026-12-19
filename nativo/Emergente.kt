@@ -55,6 +55,7 @@ object Emergente {
     private var ventana: View? = null
 
     fun quitarLlamada(c: Context) {
+        Timbre.detener()
         ventana?.let { quitar(c.getSystemService(Context.WINDOW_SERVICE) as WindowManager, it) }
         ventana = null
     }
@@ -179,7 +180,7 @@ object Emergente {
                 val colgar = y in BTN_Y..(BTN_Y + 184f) && x in COLGAR_X..(COLGAR_X + 536f)
                 if (atender || colgar) {
                     respuesta = if (atender) "ok" else "no"
-                    respuestaHasta = System.currentTimeMillis() + 45000
+                    respuestaHasta = System.currentTimeMillis() + 25000
                 }
                 pendiente = null
                 // Colgar: si la app ya está viva se avisa al momento; si no, Dart lo aplica cuando llegue la llamada
@@ -200,6 +201,7 @@ object Emergente {
             return
         }
         ventana = marco
+        Timbre.iniciar(c, "entrante") // suena en el altavoz hasta que se atienda, se cuelgue o se cierre
         vista.animate().translationY(0f).setDuration(500).start()
         principal.postDelayed({ if (ventana === marco) quitarLlamada(c) }, 50000)
     }
@@ -460,6 +462,16 @@ object Sonido {
     }
 
     fun tocar(c: Context, nombre: String, alSonar: () -> Unit) {
+        // Timbres de llamada (se repiten hasta pedir que paren)
+        if (nombre.startsWith("timbre_")) {
+            when (nombre) {
+                "timbre_entrante" -> Timbre.iniciar(c, "entrante")
+                "timbre_saliente" -> Timbre.iniciar(c, "saliente")
+                else -> Timbre.detener()
+            }
+            alSonar()
+            return
+        }
         cargar(c)
         val id = ids[nombre]
         if (id == null) {
@@ -482,6 +494,45 @@ object Sonido {
     }
 }
 
+// Timbre de las llamadas, en bucle: "entrante" (galaxy bells, por el altavoz) o "saliente" (el tono de llamando)
+object Timbre {
+    private var mp: android.media.MediaPlayer? = null
+    private var cual = ""
+
+    @Synchronized
+    fun iniciar(c: Context, que: String) {
+        if (mp != null && cual == que) return
+        detener()
+        try {
+            val nombre = if (que == "entrante") "timbre.mp3" else "llamando.mp3"
+            val f = java.io.File(c.cacheDir, nombre)
+            if (!f.exists() || f.length() == 0L) {
+                c.assets.open("flutter_assets/assets/sonidos/$nombre").use { i -> f.outputStream().use { o -> i.copyTo(o) } }
+            }
+            val usos = if (que == "entrante") AudioAttributes.USAGE_MEDIA else AudioAttributes.USAGE_VOICE_COMMUNICATION
+            val p = android.media.MediaPlayer()
+            p.setAudioAttributes(AudioAttributes.Builder().setUsage(usos).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
+            p.setDataSource(f.path)
+            p.isLooping = true
+            p.prepare()
+            p.start()
+            mp = p
+            cual = que
+        } catch (_: Exception) {
+            mp = null
+            cual = ""
+        }
+    }
+
+    @Synchronized
+    fun detener() {
+        try { mp?.stop() } catch (_: Exception) {}
+        try { mp?.release() } catch (_: Exception) {}
+        mp = null
+        cual = ""
+    }
+}
+
 // Recibe el aviso de Google aunque la app esté cerrada
 class ReceptorEmergente : BroadcastReceiver() {
     override fun onReceive(c: Context, i: Intent) {
@@ -492,6 +543,7 @@ class ReceptorEmergente : BroadcastReceiver() {
         val pendiente = goAsync()
         val t = texto.lowercase()
         if (t.contains("llamada entrante")) {
+            Emergente.respuesta = null // lo pulsado en una llamada anterior no vale para esta
             Emergente.llamada(app, titulo ?: "", t.contains("videollamada"))
         } else {
             Emergente.mostrar(app, null, titulo, texto)
