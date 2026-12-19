@@ -59,9 +59,10 @@ object Emergente {
         ventana = null
     }
 
-    private fun datos(c: Context, usuario: String): Pair<String, Bitmap?> {
+    private fun datos(c: Context, usuario: String): Triple<String, Bitmap?, String> {
         var nombre = usuario
         var foto: Bitmap? = null
+        var estado = "offline"
         try {
             val token = c.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE).getString("flutter.token", "") ?: ""
             val guardados = java.io.File(c.filesDir, "contactos.json")
@@ -71,6 +72,7 @@ object Emergente {
                 val x = lista.getJSONObject(i)
                 if (x.optString("username") != usuario && x.optString("display_name") != usuario) continue
                 nombre = x.optString("display_name", usuario)
+                estado = x.optString("status", "offline")
                 val nick = x.optString("username")
                 val v = x.optLong("avatar", 0L)
                 if (v > 0) {
@@ -82,36 +84,65 @@ object Emergente {
             }
         } catch (_: Exception) {
         }
-        return Pair(nombre, foto)
+        return Triple(nombre, foto, estado)
     }
 
-    // Tarjeta de llamada entrante sobre el fondo "emergente_llamada" (ya trae los botones Atender y Colgar)
+
+    // Imagen de los recursos de Flutter (assets/imagenes), p. ej. los marcos y los botones
+    private fun recurso(c: Context, nombre: String): Bitmap? = try {
+        c.assets.open("flutter_assets/assets/imagenes/$nombre").use { BitmapFactory.decodeStream(it) }
+    } catch (_: Exception) {
+        null
+    }
+
+    // Foto dentro del marco de cristal del color del estado (el mismo de la ventana de contactos).
+    // "hueco" es donde queda el marco visible; el marco trae su propia sombra alrededor.
+    private fun fotoConMarco(l: Canvas, c: Context, hueco: RectF, foto: Bitmap?, estado: String) {
+        val clave = when (estado) { "busy" -> "ocupado"; "away" -> "ausente"; "available" -> "disponible"; else -> "off" }
+        val marco = recurso(c, "marco_$clave.png") ?: return
+        val ex = hueco.width() / 363f   // el marco visible ocupa x 18..381 de 400
+        val ey = hueco.height() / 362f  // y 15..377 de 396
+        val izq = hueco.left - 18f * ex
+        val arr = hueco.top - 15f * ey
+        val dest = RectF(izq, arr, izq + 400f * ex, arr + 396f * ey)
+        val pincel = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        l.drawBitmap(marco, null, dest, pincel)
+        if (foto == null) return
+        val aw = dest.width()
+        val ah = dest.height()
+        val agujero = RectF(dest.left + aw * 0.122f, dest.top + ah * 0.112f, dest.right - aw * 0.153f, dest.bottom - ah * 0.16f)
+        val lado = minOf(foto.width, foto.height)
+        val x = (foto.width - lado) / 2
+        val y = (foto.height - lado) / 2
+        l.save()
+        val recorte = Path()
+        recorte.addRoundRect(agujero, aw * 0.034f, aw * 0.034f, Path.Direction.CW)
+        l.clipPath(recorte)
+        l.drawBitmap(foto, Rect(x, y, x + lado, y + lado), agujero, pincel)
+        l.restore()
+    }
+
+    // Tarjeta de llamada entrante: mismo fondo que los avisos, con los botones Atender y Colgar de la imagen modelo
+    private const val BTN_Y = 520f
+    private const val ATENDER_X = 76f
+    private const val COLGAR_X = 664f
+
     fun llamada(c: Context, usuario: String, video: Boolean) {
         if (!puede(c)) return
         pendiente = null // un chat que quedó pendiente no debe abrirse encima de la llamada
         thread {
-            val (nombre, foto) = datos(c, usuario)
+            val (nombre, foto, estado) = datos(c, usuario)
             val sin = BitmapFactory.Options().apply { inScaled = false; inMutable = true }
-            val img = BitmapFactory.decodeResource(c.resources, R.drawable.emergente_llamada, sin)
+            val img = BitmapFactory.decodeResource(c.resources, R.drawable.emergente_fondo, sin)
             val l = Canvas(img)
             val pincel = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-            val hueco = RectF(148f, 215f, 335f, 403f)
-            if (foto == null) {
-                l.drawBitmap(BitmapFactory.decodeResource(c.resources, R.drawable.emergente_usuario, sin), null, hueco, pincel)
-            } else {
-                val lado = minOf(foto.width, foto.height)
-                val x = (foto.width - lado) / 2
-                val y = (foto.height - lado) / 2
-                l.drawBitmap(foto, Rect(x, y, x + lado, y + lado), hueco, pincel)
-                pincel.style = Paint.Style.STROKE
-                pincel.strokeWidth = 6f
-                pincel.color = Color.rgb(111, 160, 190)
-                l.drawRoundRect(hueco, 10f, 10f, pincel)
-            }
-            val tp = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 96f; color = Color.rgb(40, 40, 40) }
-            l.drawText(TextUtils.ellipsize(nombre, tp, 730f, TextUtils.TruncateAt.END).toString(), 497f, 295f, tp)
-            tp.textSize = 80f
-            l.drawText(if (video) "Videollamada" else "Llamada", 497f, 400f, tp)
+            fotoConMarco(l, c, RectF(110f, 200f, 390f, 480f), foto, estado)
+            recurso(c, "btn_atender.png")?.let { l.drawBitmap(it, ATENDER_X, BTN_Y, pincel) }
+            recurso(c, "btn_colgar.png")?.let { l.drawBitmap(it, COLGAR_X, BTN_Y, pincel) }
+            val tp = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 76f; color = Color.rgb(30, 40, 60); typeface = Typeface.DEFAULT_BOLD }
+            l.drawText(TextUtils.ellipsize(nombre, tp, 740f, TextUtils.TruncateAt.END).toString(), 450f, 305f, tp)
+            val sub = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 58f; color = Color.rgb(60, 75, 95) }
+            l.drawText(if (video) "Videollamada entrante" else "Llamada entrante", 450f, 400f, sub)
             principal.post { enLlamada(c, img) }
         }
     }
@@ -119,7 +150,7 @@ object Emergente {
     private fun enLlamada(c: Context, imagen: Bitmap) {
         quitarLlamada(c)
         val wm = c.getSystemService(Context.WINDOW_SERVICE) as WindowManager
-        val ancho = (c.resources.displayMetrics.widthPixels * 0.8f).toInt()
+        val ancho = (c.resources.displayMetrics.widthPixels * 0.66f).toInt()
         val alto = ancho * imagen.height / imagen.width
         val vista = ImageView(c)
         vista.setImageBitmap(imagen)
@@ -134,11 +165,16 @@ object Emergente {
         p.gravity = Gravity.BOTTOM or Gravity.END
         vista.setOnTouchListener { _, e ->
             if (e.action == MotionEvent.ACTION_UP) {
-                val x = e.x / ancho * 1292f
-                val y = e.y / alto * 768f
+                val x = e.x / ancho * imagen.width
+                val y = e.y / alto * imagen.height
+                // La X (arriba a la derecha) solo cierra la tarjeta; la llamada sigue sonando en la app
+                if (x > imagen.width * 0.83f && y < imagen.height * 0.22f) {
+                    quitarLlamada(c)
+                    return@setOnTouchListener true
+                }
                 quitarLlamada(c)
-                val atender = y in 487f..683f && x in 55f..625f
-                val colgar = y in 487f..683f && x in 665f..1235f
+                val atender = y in BTN_Y..(BTN_Y + 184f) && x in ATENDER_X..(ATENDER_X + 536f)
+                val colgar = y in BTN_Y..(BTN_Y + 184f) && x in COLGAR_X..(COLGAR_X + 536f)
                 if (atender || colgar) {
                     respuesta = if (atender) "ok" else "no"
                     respuestaHasta = System.currentTimeMillis() + 45000
@@ -243,6 +279,7 @@ object Emergente {
         thread {
             var nombre = titulo ?: usuario ?: "Messenger"
             var foto: Bitmap? = null
+            var estado = "offline"
             val token = c.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE).getString("flutter.token", "") ?: ""
             val guardados = java.io.File(c.filesDir, "contactos.json")
             fun actualizar() = try {
@@ -259,6 +296,7 @@ object Emergente {
                         val es = if (usuario != null) x.optString("username") == usuario else n.isNotEmpty() && (titulo ?: "").startsWith(n)
                         if (!es) continue
                         if (usuario != null) nombre = n
+                        estado = x.optString("status", "offline")
                         val v = x.optLong("avatar", 0L)
                         if (v > 0) {
                             val u = x.optString("username")
@@ -277,7 +315,7 @@ object Emergente {
                 actualizar()
                 buscar()
             }
-            val imagen = dibujar(c, nombre, texto, foto)
+            val imagen = dibujar(c, nombre, texto, foto, estado)
             principal.post {
                 if (usuario != null) Sonido.tocar(c, "mensaje") { enPantalla(c, imagen, chat ?: usuario ?: nombre) } else enPantalla(c, imagen, chat ?: usuario ?: nombre)
             }
@@ -286,24 +324,13 @@ object Emergente {
     }
 
     // Medidas sobre el fondo de 1276 x 768, siguiendo la imagen "modelo"
-    private fun dibujar(c: Context, nombre: String, texto: String, foto: Bitmap?): Bitmap {
+    private fun dibujar(c: Context, nombre: String, texto: String, foto: Bitmap?, estado: String): Bitmap {
         val sin = BitmapFactory.Options().apply { inScaled = false; inMutable = true }
         val fondo = BitmapFactory.decodeResource(c.resources, R.drawable.emergente_fondo, sin)
         val lienzo = Canvas(fondo)
         val pincel = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
         val hueco = RectF(120f, 270f, 465f, 615f)
-        if (foto == null) {
-            lienzo.drawBitmap(BitmapFactory.decodeResource(c.resources, R.drawable.emergente_usuario, sin), null, hueco, pincel)
-        } else {
-            val lado = minOf(foto.width, foto.height)
-            val x = (foto.width - lado) / 2
-            val y = (foto.height - lado) / 2
-            lienzo.drawBitmap(foto, Rect(x, y, x + lado, y + lado), hueco, pincel)
-            pincel.style = Paint.Style.STROKE
-            pincel.strokeWidth = 8f
-            pincel.color = Color.rgb(111, 160, 190)
-            lienzo.drawRoundRect(hueco, 14f, 14f, pincel)
-        }
+        fotoConMarco(lienzo, c, hueco, foto, estado)
         val tp = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 56f; color = Color.BLACK }
         val negrita = TextPaint(tp).apply { typeface = android.graphics.Typeface.DEFAULT_BOLD }
         val corto = TextUtils.ellipsize(nombre, negrita, 500f, TextUtils.TruncateAt.END).toString()
