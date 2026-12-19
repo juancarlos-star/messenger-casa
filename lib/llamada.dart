@@ -17,7 +17,7 @@ String ofertaActual = ''; // la oferta que ya está sonando (el servidor puede r
 void senal(String para, Map datos) => canal?.sink.add(jsonEncode({'type': 'signal', 'to': para, 'data': datos}));
 
 String quienLlama = '';
-bool finLlamada = false, contestarYa = false;
+bool finLlamada = false, contestarYa = false, llamadaContestada = false;
 DateTime ofertaHora = DateTime.now();
 
 // Lo que se pulsó (Atender / Colgar) en la tarjeta de llamada de Android
@@ -62,6 +62,8 @@ Future<void> primerPlano() async {
 bool _leyendoRespuesta = false;
 
 void botonLlamada(bool ok) {
+  // Si todavía no ha llegado la llamada, lo pulsado queda guardado y se aplica cuando llegue
+  if (!enLlamada || ofertaActual.isEmpty) return;
   _respuestaNativa(); // vacía lo guardado para que no afecte a la próxima llamada
   if (ok) {
     contestarYa = true;
@@ -93,13 +95,19 @@ void escucharLlamadas() {
     if (d['k'] != 'offer') return;
     if (enLlamada) {
       if (d['sdp'] == ofertaActual) return; // la misma llamada reenviada: se ignora
-      return senal(e['from'], {'k': 'end'});
+      // Una pantalla de llamada vieja que nadie contestó (el móvil la dejó dormida en segundo plano)
+      // no debe rechazar la llamada nueva: se cierra y se atiende la nueva
+      final vieja = ofertaActual.isNotEmpty && !llamadaContestada && DateTime.now().difference(ofertaHora).inSeconds > 30;
+      if (!vieja) return senal(e['from'], {'k': 'end'});
+      eventos.add({'type': 'cerrar_vieja'});
+      await Future.delayed(const Duration(milliseconds: 700));
+      if (enLlamada) return senal(e['from'], {'k': 'end'});
     }
     if (_leyendoRespuesta) return; // la misma llamada reenviada mientras se prepara
     ofertaActual = '${d['sdp']}';
     candidatos.clear();
     quienLlama = '${e['from']}';
-    finLlamada = contestarYa = false;
+    finLlamada = contestarYa = llamadaContestada = false;
     ofertaHora = DateTime.now();
     for (final t in [0, 1500, 4000]) {
       Future.delayed(Duration(milliseconds: t), () => nativo.invokeMethod('quitarNotis').catchError((_) => null));
@@ -183,7 +191,13 @@ class _Llamada extends State<Llamada> with WidgetsBindingObserver {
     }
     sub = eventos.stream.listen((e) async {
       if (e['type'] == 'boton_contestar' && widget.oferta != null && !contestada) contestar();
-      if (e['type'] == 'hello' && widget.oferta != null && !contestada && e.containsKey('llamando') && e['llamando'] != widget.para) colgar(false);
+      if (e['type'] == 'cerrar_vieja' && widget.oferta != null && !contestada) colgar(false);
+      // Al reconectar, el servidor dice quién está llamando. Si dice que es otra persona, esta llamada ya no existe.
+      // Si no dice nadie y la llamada es reciente, se espera: al reconectar justo al abrir la app no debe cortarse.
+      if (e['type'] == 'hello' && widget.oferta != null && !contestada && e.containsKey('llamando') && e['llamando'] != widget.para) {
+        final reciente = DateTime.now().difference(ofertaHora).inSeconds < 15;
+        if (e['llamando'] != null || !reciente) colgar(false);
+      }
       if (e['type'] != 'signal' || e['from'] != widget.para) return;
       final d = e['data'] as Map;
       if (d['k'] == 'end') colgar(false);
@@ -274,6 +288,7 @@ class _Llamada extends State<Llamada> with WidgetsBindingObserver {
     limite?.cancel();
     setState(() {
       contestada = true;
+      llamadaContestada = true;
       contestarYa = false;
       quitarVentana();
       estado = 'Conectando...';
@@ -354,6 +369,7 @@ class _Llamada extends State<Llamada> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     cerrada = true;
     enLlamada = false;
+    llamadaContestada = false;
     ofertaActual = '';
     _respuestaNativa(); // lo pulsado en la tarjeta ya no vale
     sub?.cancel();

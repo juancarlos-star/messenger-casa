@@ -153,6 +153,7 @@ void emergente(Map m) {
     sonidoNativo('mensaje');
     return;
   }
+  if (enLlamada) return; // con una llamada sonando no salen avisos de mensaje encima
   final clave = '${m['group'] ?? m['from']}';
   final estadoApp = WidgetsBinding.instance.lifecycleState;
   final visible = estadoApp == null || estadoApp == AppLifecycleState.resumed;
@@ -833,6 +834,7 @@ class _Contactos extends State<Contactos> {
   Future<void> abrirPendiente() async {
     final String? u = await nativo.invokeMethod<String>('pendiente').catchError((_) => null);
     if (u == null) return;
+    if (enLlamada) return; // nunca se abre un chat encima de una llamada
     await cargar();
     if (!mounted) return;
     for (final c in [...lista, ...conversaciones]) {
