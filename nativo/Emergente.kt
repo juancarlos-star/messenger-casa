@@ -46,6 +46,8 @@ object Emergente {
     // Dart lo recoge cuando la app ya está abierta y la llamada está sonando.
     @Volatile var respuesta: String? = null
     @Volatile var respuestaHasta = 0L
+    // Mientras suena una llamada, la app puede abrirse encima de la pantalla de bloqueo
+    @Volatile var llamadaHasta = 0L
 
     fun tomarRespuesta(): String {
         val r = respuesta
@@ -132,7 +134,23 @@ object Emergente {
     private const val ATENDER_X = 76f
     private const val COLGAR_X = 664f
 
+    // Enciende la pantalla aunque el móvil esté dormido o bloqueado
+    @Suppress("DEPRECATION")
+    fun despertarPantalla(c: Context) {
+        try {
+            val pm = c.getSystemService(Context.POWER_SERVICE) as PowerManager
+            val w = pm.newWakeLock(
+                PowerManager.FULL_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP or PowerManager.ON_AFTER_RELEASE,
+                "msn:llamada"
+            )
+            w.acquire(30000L)
+        } catch (_: Exception) {
+        }
+    }
+
     fun llamada(c: Context, usuario: String, video: Boolean) {
+        llamadaHasta = System.currentTimeMillis() + 60000
+        despertarPantalla(c)
         if (!puede(c)) return
         pendiente = null // un chat que quedó pendiente no debe abrirse encima de la llamada
         thread {
@@ -170,8 +188,11 @@ object Emergente {
         marco.addView(vista, FrameLayout.LayoutParams(ancho, alto))
         @Suppress("DEPRECATION")
         val tipo = if (Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else WindowManager.LayoutParams.TYPE_PHONE
-        val p = WindowManager.LayoutParams(ancho, alto, tipo,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL, PixelFormat.TRANSLUCENT)
+        @Suppress("DEPRECATION")
+        val banderas = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+            WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON or WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON or
+            WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED
+        val p = WindowManager.LayoutParams(ancho, alto, tipo, banderas, PixelFormat.TRANSLUCENT)
         p.gravity = Gravity.BOTTOM or Gravity.END
         vista.setOnTouchListener { _, e ->
             if (e.action == MotionEvent.ACTION_UP) {
