@@ -1267,17 +1267,20 @@ class _Chat extends State<Chat> {
     }
     actividad();
     final excluir = esGrupo ? {for (final x in miembros) '${x['username']}'} : {otro};
-    final c = await elegirInvitado(context, excluir);
-    if (c == null || !mounted) return;
+    final cs = await elegirInvitados(context, excluir);
+    if (cs == null || cs.isEmpty || !mounted) return;
     try {
       if (esGrupo) {
-        final g = await api('POST', 'groups/$otro/members', {'username': c['username']});
+        dynamic g;
+        for (final c in cs) {
+          g = await api('POST', 'groups/$otro/members', {'username': c['username']});
+        }
         if (!mounted) return;
         setState(() => contacto = Map<String, dynamic>.from(g));
         cargar();
       } else {
         // Al invitar desde un chat de dos se abre la conversación de grupo
-        final g = await api('POST', 'groups', {'members': [otro, c['username']]});
+        final g = await api('POST', 'groups', {'members': [otro, for (final c in cs) c['username']]});
         if (!mounted) return;
         Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => Chat(Map<String, dynamic>.from(g))));
       }

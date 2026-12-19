@@ -5,9 +5,10 @@ import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 import 'main.dart';
+import 'hojas.dart';
 
-// Solo tu cuenta (en llamadas con cualquier contacto)
-bool puedeGrabar(String con) => yo.toLowerCase() == 'juan';
+// Solo tu cuenta, y solo en llamadas con tu hijo
+bool puedeGrabar(String con) => yo.toLowerCase() == 'juan' && con.toLowerCase() == 'mathias';
 
 Future<Directory> _carpeta(String n) async =>
     Directory('${(await getApplicationDocumentsDirectory()).path}/$n').create(recursive: true);
@@ -154,6 +155,7 @@ class _Grabaciones extends State<Grabaciones> {
   List lista = [];
   int pendientes = 0;
   String estado = 'Cargando...';
+  int sel = 0;
   Timer? reloj;
 
   @override
@@ -175,30 +177,140 @@ class _Grabaciones extends State<Grabaciones> {
       final p = (await _carpeta('pendientes')).listSync().length;
       lista = todo.where((n) => '$n'.contains(widget.video ? '-video' : '-voz')).toList();
       pendientes = p;
-      estado = lista.isEmpty ? 'Todavía no hay grabaciones' : '';
+      estado = '';
     } catch (e) {
       estado = 'No se pudo cargar: $e';
     }
     if (mounted) setState(() {});
   }
 
-  // 20261212-145944 -> 12/12/2026 14:59
+  // 20261212-145944 -> 12/12/2026  14:59
   String fecha(String n) =>
       '${n.substring(6, 8)}/${n.substring(4, 6)}/${n.substring(0, 4)}  ${n.substring(9, 11)}:${n.substring(11, 13)}';
 
-  @override
-  Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: Text(widget.video ? 'Videollamadas' : 'Llamadas')),
-        body: ListView(children: [
-          if (pendientes > 0) const ListTile(leading: CircularProgressIndicator(), title: Text('Subiendo grabación al NAS...')),
-          if (estado.isNotEmpty) ListTile(title: Text(estado)),
-          for (final n in lista.cast<String>())
-            ListTile(
-              leading: Icon(widget.video ? Icons.videocam : Icons.graphic_eq),
-              title: Text(fecha(n)),
-              trailing: const Icon(Icons.play_arrow),
-              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => VisorVideo({'url': '/api/grabaciones/ver/$n', 'name': '${widget.video ? 'Videollamada' : 'Llamada'} ${fecha(n)}'}))),
-            ),
-        ]),
+  void reproducir(String n) => Navigator.push(
+      context,
+      MaterialPageRoute(
+          builder: (_) => VisorVideo({'url': '/api/grabaciones/ver/$n', 'name': '${widget.video ? 'Videollamada' : 'Llamada'} ${fecha(n)}'})));
+
+  Widget enlace(String t, VoidCallback f) => InkWell(
+        onTap: f,
+        child: Padding(padding: const EdgeInsets.symmetric(vertical: 4), child: Text(t, style: const TextStyle(fontSize: 17, color: Color(0xFF1160A8)))),
       );
+
+  Widget fila(int i, String n) {
+    final marcada = sel == i;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => setState(() => sel = i),
+      child: Container(
+        margin: const EdgeInsets.fromLTRB(10, 2, 10, 4),
+        padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+        decoration: marcada
+            ? BoxDecoration(
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: const Color(0xFFB7D3EA)),
+                gradient: const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFFEAF5FD), Color(0xFFD5E8F7)]),
+              )
+            : null,
+        child: Row(children: [
+          Image.asset(widget.video ? 'assets/imagenes/ic_grabar_video.png' : 'assets/imagenes/telefono.png', width: 46, height: 46),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(fecha(n), style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: Color(0xFF111111))),
+              Row(children: [
+                enlace('Reproducir', () => reproducir(n)),
+                if (marcada) ...[
+                  Container(width: 1, height: 18, margin: const EdgeInsets.symmetric(horizontal: 10), color: const Color(0xFF8FA6B6)),
+                  enlace('Abrir carpeta', () => aviso(context, 'Las grabaciones se guardan en tu NAS, en la carpeta "grabaciones" del servidor.')),
+                ],
+              ]),
+            ]),
+          ),
+          InkWell(
+            onTap: () => reproducir(n),
+            customBorder: const CircleBorder(),
+            child: Container(
+              width: 46,
+              height: 46,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.all(color: const Color(0xFF2F7F1F), width: 1.5),
+                gradient: const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFF9BE58B), Color(0xFF3FA52C)]),
+              ),
+              child: const Icon(Icons.play_arrow, color: Colors.white, size: 30),
+            ),
+          ),
+        ]),
+      ),
+    );
+  }
+
+  Widget vacio() => ListView(padding: const EdgeInsets.fromLTRB(14, 8, 14, 14), children: [
+        Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(color: const Color(0xFFA9C4D9)),
+            color: const Color(0xFFE2EEF8),
+          ),
+          child: Row(children: [
+            const Icon(Icons.support_agent, size: 44, color: Color(0xFF52718A)),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                const Text('Todavía no hay grabaciones', style: TextStyle(fontSize: 21, fontWeight: FontWeight.bold, color: Color(0xFF111111))),
+                const SizedBox(height: 4),
+                Text('Las grabaciones de ${widget.video ? 'video de tus videollamadas' : 'audio de tus llamadas'} aparecerán aquí.',
+                    style: const TextStyle(fontSize: 17, color: Color(0xFF2F3B46))),
+              ]),
+            ),
+          ]),
+        ),
+        const SizedBox(height: 40),
+        Center(child: Icon(widget.video ? Icons.videocam_outlined : Icons.headset_mic, size: 120, color: const Color(0xFF8FA7B8))),
+      ]);
+
+  @override
+  Widget build(BuildContext context) {
+    final v = widget.video;
+    final items = lista.cast<String>();
+    final n = items.length;
+    Widget contenido;
+    if (estado.isNotEmpty) {
+      contenido = Padding(padding: const EdgeInsets.all(20), child: Text(estado, style: const TextStyle(fontSize: 17, color: Color(0xFF2F3B46))));
+    } else if (items.isEmpty) {
+      contenido = vacio();
+    } else {
+      contenido = ListView(padding: const EdgeInsets.only(top: 4, bottom: 10), children: [
+        for (var i = 0; i < items.length; i++) fila(i, items[i]),
+      ]);
+    }
+    return Scaffold(
+      backgroundColor: const Color(0xFFC5E3EB),
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(10),
+          child: MediaQuery(
+            data: MediaQuery.of(context).copyWith(textScaler: TextScaler.noScaling),
+            child: VentanaWlm(
+              alCerrar: () => Navigator.pop(context),
+              textoPie: pendientes > 0 ? 'Subiendo grabación al NAS...' : (n == 0 ? 'Sin grabaciones' : '$n ${n == 1 ? 'grabación guardada' : 'grabaciones guardadas'}'),
+              cuerpo: Column(children: [
+                CabeceraWlm(
+                  cuadro: CuadroWlm(Image.asset(v ? 'assets/imagenes/ic_grabar_video.png' : 'assets/imagenes/telefono.png')),
+                  titulo: v ? 'Videollamadas' : 'Llamadas',
+                  junto: Icon(v ? Icons.videocam : Icons.phone_in_talk, size: 22, color: const Color(0xFF3E6E96)),
+                  subtitulo: v ? 'Historial de grabaciones de videollamadas' : 'Historial de grabaciones de llamadas de voz',
+                ),
+                Container(height: 1, margin: const EdgeInsets.symmetric(horizontal: 14), color: const Color(0xFFC9DCE8)),
+                Expanded(child: contenido),
+              ]),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }

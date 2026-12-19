@@ -349,10 +349,10 @@ class _Llamada extends State<Llamada> with WidgetsBindingObserver {
   }
 
   Future<void> agregar() async {
-    final c = await elegirInvitado(context, {widget.para});
-    if (c == null || !mounted || cerrada) return;
+    final cs = await elegirInvitados(context, {widget.para});
+    if (cs == null || cs.isEmpty || !mounted || cerrada) return;
     try {
-      final g = await api('POST', 'groups', {'members': [widget.para, c['username']]});
+      final g = await api('POST', 'groups', {'members': [widget.para, for (final c in cs) c['username']]});
       senal(widget.para, {'k': 'mover', 'g': g['username']});
       await pasarAGrupo('${g['username']}', '${g['display_name']}');
     } catch (e) {

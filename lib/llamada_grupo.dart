@@ -265,12 +265,14 @@ class _LlamadaGrupo extends State<LlamadaGrupo> {
   }
 
   Future<void> agregar() async {
-    final c = await elegirInvitado(context, pares.keys.toSet());
-    if (c == null || !mounted || cerrada) return;
+    final cs = await elegirInvitados(context, pares.keys.toSet());
+    if (cs == null || cs.isEmpty || !mounted || cerrada) return;
     try {
-      await api('POST', 'groups/${widget.grupo}/members', {'username': c['username']});
-      _sala('ring', widget.grupo, {'to': c['username']});
-      if (mounted) aviso(context, 'Llamando a ${c['display_name']}...');
+      for (final c in cs) {
+        await api('POST', 'groups/${widget.grupo}/members', {'username': c['username']});
+        _sala('ring', widget.grupo, {'to': c['username']});
+      }
+      if (mounted) aviso(context, cs.length == 1 ? 'Llamando a ${cs.first['display_name']}...' : 'Llamando a ${cs.length} contactos...');
     } catch (e) {
       if (mounted) aviso(context, e);
     }
