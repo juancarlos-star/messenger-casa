@@ -150,6 +150,8 @@ object Emergente {
     private fun enLlamada(c: Context, imagen: Bitmap) {
         quitarLlamada(c)
         val wm = c.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+        // Un aviso de mensaje (p. ej. "Llamada perdida") no puede quedar tapando los botones de Atender y Colgar
+        actual?.let { quitar(wm, it) }
         val ancho = (c.resources.displayMetrics.widthPixels * 0.66f).toInt()
         val alto = ancho * imagen.height / imagen.width
         val vista = ImageView(c)
@@ -183,6 +185,7 @@ object Emergente {
                 // Colgar: si la app ya está viva se avisa al momento; si no, Dart lo aplica cuando llegue la llamada
                 if (colgar) alPulsar?.invoke(false)
                 // Atender (y tocar fuera de los botones) abre la app; la llamada se contesta ya con la app delante
+                if (atender) alPulsar?.invoke(true)
                 if (!colgar) {
                     c.packageManager.getLaunchIntentForPackage(c.packageName)?.let {
                         c.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -272,6 +275,7 @@ object Emergente {
                 ultimoDeApp = deApp
             }
         }
+        if (ventana != null) return // hay una llamada sonando: ningún aviso encima
         if (repetida || !puede(c)) {
             if (usuario != null) Sonido.tocar(c, "mensaje") {}
             return
@@ -361,6 +365,7 @@ object Emergente {
 
     // Sube desde abajo a la derecha, se queda 2 segundos y vuelve a bajar
     private fun enPantalla(c: Context, imagen: Bitmap, destino: String) {
+        if (ventana != null) return // el aviso llegó tarde: la tarjeta de llamada va primero
         val wm = c.getSystemService(Context.WINDOW_SERVICE) as WindowManager
         actual?.let { quitar(wm, it) }
         val ancho = (c.resources.displayMetrics.widthPixels * 0.72f).toInt()
