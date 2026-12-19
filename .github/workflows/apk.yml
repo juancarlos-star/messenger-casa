@@ -48,7 +48,7 @@ jobs:
       - name: Permisos de cámara, fotos, vídeos y batería
         run: |
           M=android/app/src/main/AndroidManifest.xml
-          sed -i 's|<application|<uses-permission android:name="android.permission.READ_MEDIA_IMAGES"/>\n    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO"/>\n    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32"/>\n    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"/>\n    <application|' $M
+          sed -i 's|<application|<uses-permission android:name="android.permission.READ_MEDIA_IMAGES"/>\n    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO"/>\n    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32"/>\n    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"/>\n    <uses-permission android:name="android.permission.WAKE_LOCK"/>\n    <application|' $M
           grep -c "REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" $M
       - name: Desactivar lint de release (se rompe con los paquetes nuevos)
         run: |
@@ -79,6 +79,7 @@ jobs:
           import android.net.Uri
           import android.os.Build
           import android.os.Bundle
+          import android.content.Intent
           import io.flutter.embedding.android.FlutterActivity
           import io.flutter.embedding.engine.FlutterEngine
           import io.flutter.plugin.common.MethodChannel
@@ -89,15 +90,32 @@ jobs:
                   canal("mensajes", "Mensajes", R.raw.mensaje)
                   canal("zumbidos", "Zumbidos", R.raw.zumbido)
                   canalLlamadas()
+                  pantallaLlamada(true)
+              }
+
+              // Con una llamada sonando, la app se abre encima de la pantalla de bloqueo y la enciende;
+              // al dejarla, vuelve a respetar el bloqueo
+              private fun pantallaLlamada(poner: Boolean) {
+                  if (Build.VERSION.SDK_INT < 27) return
+                  val vale = poner && System.currentTimeMillis() < Emergente.llamadaHasta
+                  setShowWhenLocked(vale)
+                  setTurnScreenOn(vale)
+              }
+
+              override fun onNewIntent(intent: Intent) {
+                  super.onNewIntent(intent)
+                  pantallaLlamada(true)
               }
 
               override fun onResume() {
                   super.onResume()
                   Emergente.appVisible = true
+                  pantallaLlamada(true)
               }
 
               override fun onPause() {
                   Emergente.appVisible = false
+                  pantallaLlamada(false)
                   super.onPause()
               }
 
