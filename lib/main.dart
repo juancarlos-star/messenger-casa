@@ -9,6 +9,7 @@ import 'juegos.dart';
 import 'grabar.dart';
 import 'llamada.dart';
 import 'llamada_grupo.dart';
+import 'perdidas.dart';
 import 'permisos.dart';
 import 'presencia.dart';
 import 'push.dart';
@@ -648,6 +649,7 @@ class _Contactos extends State<Contactos> {
   }
 
   Future<void> cargar() async {
+    Perdidas.iniciar();
     contarGrabaciones();
     cargarPerdidas();
     try {
@@ -781,28 +783,28 @@ class _Contactos extends State<Contactos> {
   Future<void> cargarPerdidas() async {
     try {
       final r = await api('GET', 'perdidas') as List;
+      await Perdidas.fusionar(r, leidas: false);
       if (mounted) setState(() => perdidas = r);
     } catch (_) {} // servidor sin actualizar
   }
 
-  Widget avisoPerdida(Map p) {
-    final c = lista.firstWhere((x) => x['username'] == p['de'], orElse: () => null);
-    final h = DateTime.fromMillisecondsSinceEpoch(p['created_at']);
-    return Material(
-      color: const Color(0xFFFFF8C6),
-      child: ListTile(
-        dense: true,
-        title: Text('${p['text']} de ${c?['display_name'] ?? p['de']}', style: const TextStyle(fontWeight: FontWeight.bold)),
-        subtitle: Text('${h.day}/${h.month} ${h.hour}:${h.minute.toString().padLeft(2, '0')}'),
-        onTap: c == null
-            ? null
-            : () async {
-                await Navigator.push(context, MaterialPageRoute(builder: (_) => Chat(c)));
-                cargar();
-              },
-      ),
-    );
+  // Ventana con la lista de todas las llamadas perdidas
+  Future<void> abrirPerdidas() async {
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => VentanaPerdidas([...lista])));
+    cargarPerdidas();
   }
+
+  Widget iconoPerdidas() => InkWell(
+        onTap: abrirPerdidas,
+        child: ValueListenableBuilder<int>(
+          valueListenable: Perdidas.nuevas,
+          builder: (_, n, __) => Row(children: [
+            SizedBox(width: 52 * k, height: 52 * k, child: img('ic_perdidas.png')),
+            SizedBox(width: 6 * k),
+            Text('($n)', style: TextStyle(fontSize: 26 * k, color: const Color(0xFF0B2A47), fontWeight: n > 0 ? FontWeight.bold : FontWeight.normal)),
+          ]),
+        ),
+      );
 
   Future<void> contarGrabaciones() async {
     if (yo.toLowerCase() != 'juan') return;
@@ -1087,7 +1089,6 @@ class _Contactos extends State<Contactos> {
           data: mq.copyWith(textScaler: TextScaler.noScaling),
           child: Column(children: [
             Container(height: mq.viewPadding.top, color: azulArriba),
-            for (final p in perdidas.take(2)) avisoPerdida(p),
             Expanded(
               child: LayoutBuilder(builder: (_, caja) {
                 final ancho = caja.maxHeight * 756 / 1344 < caja.maxWidth ? caja.maxHeight * 756 / 1344 : caja.maxWidth;
@@ -1119,6 +1120,8 @@ class _Contactos extends State<Contactos> {
                         en(150, 241, 108, 52, carpeta('carpeta_sonido', nVoz, false)),
                         en(268, 241, 108, 52, carpeta('carpeta_video', nVideo, true)),
                       ],
+                      // Llamadas perdidas (con el número de las nuevas)
+                      en(yo.toLowerCase() == 'juan' ? 386 : 150, 241, 130, 52, iconoPerdidas()),
                       en(92, 323, 524, 53, TextField(
                         onChanged: (v) => setState(() => filtro = v),
                         textAlignVertical: TextAlignVertical.center,
