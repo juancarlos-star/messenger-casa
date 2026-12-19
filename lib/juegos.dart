@@ -23,6 +23,7 @@ const _iconosJuego = {'memoria': 'ic_juego_memoria', 'damas': 'ic_juego_damas', 
 void menuJuegos(BuildContext c, String con) => hojaWlm(
       c,
       titulo: 'Juegos de Messenger',
+      imagenTitulo: 'tit_juegos',
       colorTitulo: const Color(0xFF123F5E),
       filas: (hoja) {
         var sel = 0; // la fila marcada sigue al dedo, como el resaltado de Messenger

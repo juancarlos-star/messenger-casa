@@ -7,8 +7,8 @@ import 'package:path_provider/path_provider.dart';
 import 'main.dart';
 import 'hojas.dart';
 
-// Solo tu cuenta, y solo en llamadas con tu hijo
-bool puedeGrabar(String con) => yo.toLowerCase() == 'juan' && con.toLowerCase() == 'mathias';
+// Solo tu cuenta, en cualquier llamada y videollamada
+bool puedeGrabar(String con) => yo.toLowerCase() == 'juan';
 
 Future<Directory> _carpeta(String n) async =>
     Directory('${(await getApplicationDocumentsDirectory()).path}/$n').create(recursive: true);
@@ -256,7 +256,7 @@ class _Grabaciones extends State<Grabaciones> {
             color: const Color(0xFFE2EEF8),
           ),
           child: Row(children: [
-            const Icon(Icons.support_agent, size: 44, color: Color(0xFF52718A)),
+            Image.asset('assets/imagenes/aud_chat.png', width: 48, height: 48),
             const SizedBox(width: 12),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -269,7 +269,7 @@ class _Grabaciones extends State<Grabaciones> {
           ]),
         ),
         const SizedBox(height: 40),
-        Center(child: Icon(widget.video ? Icons.videocam_outlined : Icons.headset_mic, size: 120, color: const Color(0xFF8FA7B8))),
+        Center(child: widget.video ? const Icon(Icons.videocam_outlined, size: 120, color: Color(0xFF8FA7B8)) : Image.asset('assets/imagenes/aud_ilus.png', width: 190)),
       ]);
 
   @override
@@ -299,9 +299,9 @@ class _Grabaciones extends State<Grabaciones> {
               textoPie: pendientes > 0 ? 'Subiendo grabación al NAS...' : (n == 0 ? 'Sin grabaciones' : '$n ${n == 1 ? 'grabación guardada' : 'grabaciones guardadas'}'),
               cuerpo: Column(children: [
                 CabeceraWlm(
-                  cuadro: CuadroWlm(Image.asset(v ? 'assets/imagenes/ic_grabar_video.png' : 'assets/imagenes/telefono.png')),
+                  cuadro: v ? CuadroWlm(Image.asset('assets/imagenes/ic_grabar_video.png')) : Image.asset('assets/imagenes/aud_head.png', width: 84, height: 84),
                   titulo: v ? 'Videollamadas' : 'Llamadas',
-                  junto: Icon(v ? Icons.videocam : Icons.phone_in_talk, size: 22, color: const Color(0xFF3E6E96)),
+                  junto: v ? const Icon(Icons.videocam, size: 22, color: Color(0xFF3E6E96)) : const Icon(Icons.phone_in_talk, size: 22, color: Color(0xFF3E6E96)),
                   subtitulo: v ? 'Historial de grabaciones de videollamadas' : 'Historial de grabaciones de llamadas de voz',
                 ),
                 Container(height: 1, margin: const EdgeInsets.symmetric(horizontal: 14), color: const Color(0xFFC9DCE8)),

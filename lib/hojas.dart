@@ -9,6 +9,7 @@ Future<T?> hojaWlm<T>(
   BuildContext c, {
   required String titulo,
   required Color colorTitulo,
+  String? imagenTitulo, // imagen con el logo y el título (assets/imagenes/<nombre>.png)
   required List<Widget> Function(BuildContext hoja) filas,
 }) =>
     showModalBottomSheet<T>(
@@ -35,9 +36,13 @@ Future<T?> hojaWlm<T>(
                   gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: _cabecera, stops: [0, .12, .35, .6, .82, 1]),
                 ),
                 child: Row(children: [
-                  Image.asset('assets/imagenes/ic_wlm.png', width: 32, height: 32),
-                  const SizedBox(width: 10),
-                  Expanded(child: Text(titulo, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: colorTitulo, fontSize: 19, fontWeight: FontWeight.w500))),
+                  if (imagenTitulo != null)
+                    Expanded(child: Align(alignment: Alignment.centerLeft, child: Image.asset('assets/imagenes/$imagenTitulo.png', height: 32, fit: BoxFit.contain, alignment: Alignment.centerLeft)))
+                  else ...[
+                    Image.asset('assets/imagenes/ic_wlm.png', width: 32, height: 32),
+                    const SizedBox(width: 10),
+                    Expanded(child: Text(titulo, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: colorTitulo, fontSize: 19, fontWeight: FontWeight.w500))),
+                  ],
                   IconButton(onPressed: () => Navigator.pop(hoja), icon: const Icon(Icons.close, color: Color(0xFF1C3B52), size: 26)),
                 ]),
               ),
@@ -176,9 +181,7 @@ class VentanaWlm extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
             decoration: const BoxDecoration(color: Color(0xFFD7E8F1), border: Border(top: BorderSide(color: Color(0xFFBBD3E0)))),
             child: Row(children: [
-              const LogoWindowsLive(tam: 22),
-              const SizedBox(width: 6),
-              const Text('Windows Live', style: TextStyle(fontSize: 17, color: Color(0xFF3F4B55))),
+              Image.asset('assets/imagenes/logo_wl.png', height: 24, fit: BoxFit.contain),
               if (textoPie != null) ...[
                 Container(width: 1, height: 22, margin: const EdgeInsets.symmetric(horizontal: 10), color: const Color(0xFF9FB6C4)),
                 Flexible(child: Text(textoPie!, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 16, color: Color(0xFF3F4B55)))),

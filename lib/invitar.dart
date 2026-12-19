@@ -147,10 +147,7 @@ class _VentanaInvitarState extends State<_VentanaInvitar> {
             ],
             cuerpo: Column(mainAxisSize: MainAxisSize.min, children: [
               CabeceraWlm(
-                cuadro: CuadroWlm(Stack(alignment: Alignment.center, clipBehavior: Clip.none, children: [
-                  Image.asset('assets/imagenes/ic_wlm.png'),
-                  const Positioned(right: -2, bottom: -2, child: Icon(Icons.add_box, size: 24, color: Color(0xFF3FA52C))),
-                ])),
+                cuadro: Image.asset('assets/imagenes/inv_head.png', width: 84, height: 84),
                 titulo: 'Invitar a la conversación',
                 subtitulo: 'Selecciona los contactos que deseas agregar a esta conversación',
               ),

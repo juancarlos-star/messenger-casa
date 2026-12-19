@@ -199,29 +199,9 @@ class _PantallaDibujo extends State<PantallaDibujo> {
   }
 
   // ---------- Piezas de la ventana ----------
-  Widget cuadro() => Container(
-        width: 76,
-        height: 76,
-        padding: const EdgeInsets.all(5),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: const Color(0xFF7C9DB1)),
-          gradient: const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFFFDFEFF), Color(0xFFD1E1EB)]),
-        ),
-        child: Container(
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: Colors.white),
-            gradient: const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFFEFF5F9), Color(0xFFC9DCE8)]),
-          ),
-          child: Stack(alignment: Alignment.center, children: [
-            Positioned(left: 8, top: 6, child: Transform.rotate(angle: -0.5, child: const Icon(Icons.brush, size: 40, color: Color(0xFF4D79A6)))),
-            Positioned(right: 4, bottom: 3, child: Image.asset('assets/imagenes/ic_wlm.png', width: 28, height: 28)),
-          ]),
-        ),
-      );
+  Widget cuadro() => Image.asset('assets/imagenes/cab_mano.png', width: 80, height: 80);
 
-  Widget pestana(IconData ic, bool sel, Color col, VoidCallback f) => GestureDetector(
+  Widget pestana(String img, bool sel, VoidCallback f) => GestureDetector(
         onTap: f,
         child: Transform.translate(
           offset: Offset(0, sel ? 1 : 0),
@@ -236,7 +216,7 @@ class _PantallaDibujo extends State<PantallaDibujo> {
                     border: Border(left: BorderSide(color: _lineaAzul), top: BorderSide(color: _lineaAzul), right: BorderSide(color: _lineaAzul)),
                   )
                 : null,
-            child: Icon(ic, size: 24, color: col),
+            child: Padding(padding: const EdgeInsets.all(4), child: Image.asset('assets/imagenes/$img.png', fit: BoxFit.contain)),
           ),
         ),
       );
@@ -263,11 +243,11 @@ class _PantallaDibujo extends State<PantallaDibujo> {
             padding: const EdgeInsets.only(right: 14),
             decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: _lineaAzul))),
             child: Row(mainAxisAlignment: MainAxisAlignment.end, crossAxisAlignment: CrossAxisAlignment.end, children: [
-              pestana(Icons.draw, !pincel, const Color(0xFF1F5FA8), () => setState(() {
+              pestana('tab_pluma', !pincel, () => setState(() {
                     pincel = false;
                     goma = false;
                   })),
-              pestana(Icons.brush, pincel, const Color(0xFFB5683A), () => setState(() {
+              pestana('tab_pincel', pincel, () => setState(() {
                     pincel = true;
                     goma = false;
                   })),
@@ -374,31 +354,22 @@ class _PantallaDibujo extends State<PantallaDibujo> {
             grosores(),
             const SizedBox(width: 8),
             botonHerramienta(
-              const Row(mainAxisSize: MainAxisSize.min, children: [
-                Icon(Icons.backspace_outlined, size: 19, color: Color(0xFFD9788A)),
-                SizedBox(width: 5),
-                Text('Borrador', style: TextStyle(fontSize: 14, color: _tinta)),
-              ]),
+              Image.asset('assets/imagenes/btn_borrador.png', height: 26, fit: BoxFit.contain),
               goma,
               () => setState(() => goma = !goma),
             ),
             const SizedBox(width: 8),
-            botonHerramienta(
-              const Row(mainAxisSize: MainAxisSize.min, children: [
-                Icon(Icons.delete_outline, size: 19, color: Color(0xFF5B7F99)),
-                SizedBox(width: 5),
-                Text('Limpiar todo', style: TextStyle(fontSize: 14, color: _tinta)),
-              ]),
-              false,
-              limpiarTodo,
-            ),
+            GestureDetector(onTap: limpiarTodo, child: Image.asset('assets/imagenes/btn_limpiar.png', height: 40, fit: BoxFit.contain)),
             const SizedBox(width: 8),
-            botonHerramienta(
-              Icon(Icons.history_edu, size: 21, color: caligrafica ? const Color(0xFF0E3F73) : const Color(0xFF1F4F82)),
-              caligrafica,
-              () => setState(() => caligrafica = !caligrafica),
-              ancho: 44,
-              ayuda: 'Pluma caligráfica',
+            Tooltip(
+              message: 'Pluma caligráfica',
+              child: GestureDetector(
+                onTap: () => setState(() => caligrafica = !caligrafica),
+                child: Container(
+                  decoration: BoxDecoration(borderRadius: BorderRadius.circular(9), boxShadow: caligrafica ? const [BoxShadow(color: Color(0xFF2F82C5), blurRadius: 6, spreadRadius: 1)] : null),
+                  child: Image.asset('assets/imagenes/btn_caligrafica.png', height: 40, fit: BoxFit.contain),
+                ),
+              ),
             ),
           ]),
         ),
@@ -463,11 +434,7 @@ class _PantallaDibujo extends State<PantallaDibujo> {
             botonPie('Enviar dibujo al chat', guardando ? null : enviar, principal: true),
           ]),
           const SizedBox(height: 8),
-          const Row(children: [
-            LogoWindowsLive(tam: 22),
-            SizedBox(width: 6),
-            Text('Windows Live', style: TextStyle(fontSize: 16, color: Color(0xFF3F4B55))),
-          ]),
+          Align(alignment: Alignment.centerLeft, child: Image.asset('assets/imagenes/logo_wl.png', height: 24, fit: BoxFit.contain)),
         ]),
       );
 

@@ -1667,6 +1667,7 @@ class _Chat extends State<Chat> {
   void menuAdjuntar() => hojaWlm(
         context,
         titulo: 'Compartir / Enviar archivo',
+        imagenTitulo: 'tit_compartir',
         colorTitulo: const Color(0xFF135A99),
         filas: (hoja) => [
           FilaHoja('ic_fotos_videos', 'Fotos y vídeos', () {

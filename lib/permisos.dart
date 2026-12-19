@@ -136,7 +136,7 @@ class _GuiaEstado extends State<_Guia> {
             fila('microfono', '3. Micrófono', () => pedir([Permission.microphone])),
             fila('medios', '4. Fotos y vídeos', () => pedir([Permission.photos, Permission.videos])),
             fila('bateria', '5. Batería: elige «Sin restricciones»', () => ajuste('bateria')),
-            if (widget.xiaomi) fila('x1', '6. Ventanas emergentes en segundo plano', () => ajuste('segundo')),
+            if (widget.xiaomi) fila('x1', '6. Ventanas emergentes en segundo plano y Mostrar en pantalla de bloqueo', () => ajuste('segundo')),
             if (widget.xiaomi) fila('x2', '7. Inicio automático', () => ajuste('inicio')),
           ]),
         ),
