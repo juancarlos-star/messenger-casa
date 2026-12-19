@@ -800,7 +800,7 @@ class _Contactos extends State<Contactos> {
         child: ValueListenableBuilder<int>(
           valueListenable: Perdidas.nuevas,
           builder: (_, n, __) => Row(children: [
-            SizedBox(width: 52 * k, height: 52 * k, child: img('ic_perdidas.png')),
+            SizedBox(width: 42 * k, height: 42 * k, child: img('ic_perdidas.png')),
             SizedBox(width: 6 * k),
             Text('($n)', style: TextStyle(fontSize: 26 * k, color: const Color(0xFF0B2A47), fontWeight: n > 0 ? FontWeight.bold : FontWeight.normal)),
           ]),

@@ -17,6 +17,7 @@ String ofertaActual = ''; // la oferta que ya está sonando (el servidor puede r
 void senal(String para, Map datos) => canal?.sink.add(jsonEncode({'type': 'signal', 'to': para, 'data': datos}));
 
 String quienLlama = '';
+int generacion = 0; // cada pantalla de llamada lleva su número; solo la última puede reiniciar el estado
 bool finLlamada = false, contestarYa = false, llamadaContestada = false;
 DateTime ofertaHora = DateTime.now();
 
@@ -71,6 +72,10 @@ void botonLlamada(bool ok) {
   } else {
     senal(quienLlama, {'k': 'end'});
     eventos.add({'type': 'signal', 'from': quienLlama, 'data': {'k': 'end'}});
+    generacion++;
+    enLlamada = false;
+    ofertaActual = '';
+    quitarVentana();
   }
 }
 
@@ -86,6 +91,13 @@ void escucharLlamadas() {
     if (d['k'] == 'end' && e['from'] == quienLlama) {
       finLlamada = true;
       quitarVentana();
+      // La pantalla puede tardar en cerrarse si la app está en segundo plano (Android no dibuja);
+      // el estado se libera ya para que la siguiente llamada no se rechace
+      if (enLlamada && !llamadaContestada && ofertaActual.isNotEmpty) {
+        generacion++;
+        enLlamada = false;
+        ofertaActual = '';
+      }
     }
     if (d['k'] == 'ice') candidatos.add(d);
     if (d['k'] == 'juego') {
@@ -97,7 +109,7 @@ void escucharLlamadas() {
       if (d['sdp'] == ofertaActual) return; // la misma llamada reenviada: se ignora
       // Una pantalla de llamada vieja que nadie contestó (el móvil la dejó dormida en segundo plano)
       // no debe rechazar la llamada nueva: se cierra y se atiende la nueva
-      final vieja = ofertaActual.isNotEmpty && !llamadaContestada && DateTime.now().difference(ofertaHora).inSeconds > 30;
+      final vieja = ofertaActual.isNotEmpty && !llamadaContestada && (finLlamada || DateTime.now().difference(ofertaHora).inSeconds > 30);
       if (!vieja) return senal(e['from'], {'k': 'end'});
       eventos.add({'type': 'cerrar_vieja'});
       await Future.delayed(const Duration(milliseconds: 700));
@@ -140,6 +152,7 @@ void llamar(String para, String nombre, bool video) {
 
 void abrir(String para, String nombre, bool video, Map? oferta) {
   enLlamada = true;
+  final id = ++generacion;
   // Si la app acaba de arrancar con la llamada, se espera a que la pantalla esté lista
   void ir() {
     final n = nav.currentState;
@@ -148,7 +161,7 @@ void abrir(String para, String nombre, bool video, Map? oferta) {
       WidgetsBinding.instance.scheduleFrame();
       return;
     }
-    n.push(MaterialPageRoute(builder: (_) => Llamada(para, nombre, video, oferta)));
+    n.push(MaterialPageRoute(builder: (_) => Llamada(para, nombre, video, oferta, id: id)));
   }
 
   ir();
@@ -158,7 +171,8 @@ class Llamada extends StatefulWidget {
   final String para, nombre;
   final bool video;
   final Map? oferta;
-  const Llamada(this.para, this.nombre, this.video, this.oferta, {super.key});
+  final int id;
+  const Llamada(this.para, this.nombre, this.video, this.oferta, {this.id = 0, super.key});
   @override
   State<Llamada> createState() => _Llamada();
 }
@@ -190,6 +204,7 @@ class _Llamada extends State<Llamada> with WidgetsBindingObserver {
       return;
     }
     sub = eventos.stream.listen((e) async {
+      if (cerrada) return; // una pantalla ya cerrada no reacciona a la llamada siguiente
       if (e['type'] == 'boton_contestar' && widget.oferta != null && !contestada) contestar();
       if (e['type'] == 'cerrar_vieja' && widget.oferta != null && !contestada) colgar(false);
       // Al reconectar, el servidor dice quién está llamando. Si dice que es otra persona, esta llamada ya no existe.
@@ -204,6 +219,7 @@ class _Llamada extends State<Llamada> with WidgetsBindingObserver {
       if (d['k'] == 'mover') pasarAGrupo('${d['g']}', widget.nombre);
       if (d['k'] == 'answer') {
         limite?.cancel();
+        sonidoNativo('timbre_parar'); // ya contestaron: se acaba el tono de llamando
         await pc?.setRemoteDescription(RTCSessionDescription(d['sdp'], 'answer'));
         remotoListo = true;
         await vaciar();
@@ -219,11 +235,11 @@ class _Llamada extends State<Llamada> with WidgetsBindingObserver {
     await remoto.initialize();
     if (widget.oferta == null) {
       estado = 'Llamando...';
+      sonidoNativo('timbre_saliente'); // el que llama escucha el tono hasta que contesten
       await conectarMedios();
     } else {
       estado = widget.video ? 'Videollamada entrante' : 'Llamada entrante';
-      sonar('abrir');
-      timbre = Timer.periodic(const Duration(seconds: 3), (_) => sonar('abrir'));
+      sonidoNativo('timbre_entrante'); // el que recibe: galaxy bells por el altavoz
     }
     if (mounted) setState(() {});
     if (contestarYa && widget.oferta != null && !contestada) contestar();
@@ -368,10 +384,14 @@ class _Llamada extends State<Llamada> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     cerrada = true;
-    enLlamada = false;
-    llamadaContestada = false;
-    ofertaActual = '';
-    _respuestaNativa(); // lo pulsado en la tarjeta ya no vale
+    // Solo la pantalla más reciente reinicia el estado (una vieja que se cierra tarde no debe tocar la llamada nueva)
+    if (widget.id == generacion) {
+      enLlamada = false;
+      llamadaContestada = false;
+      ofertaActual = '';
+      _respuestaNativa(); // lo pulsado en la tarjeta ya no vale
+      sonidoNativo('timbre_parar');
+    }
     sub?.cancel();
     timbre?.cancel();
     limite?.cancel();
