@@ -76,11 +76,38 @@ object Emergente {
 
     private const val NOTI_LLAMADA = 7001
 
+    // Borra los avisos de mensajes, pero deja el de la llamada que está sonando
+    fun quitarNotis(c: Context) {
+        try {
+            val nm = c.getSystemService(NotificationManager::class.java)
+            for (n in nm.activeNotifications) if (n.id != NOTI_LLAMADA) nm.cancel(n.tag, n.id)
+        } catch (_: Exception) {
+        }
+    }
+
+    // La app ya está delante con su pantalla de llamada: la tarjeta flotante sobra y taparía los botones
+    fun alAbrirseConLlamada() {
+        if (System.currentTimeMillis() >= llamadaHasta) return
+        principal.post {
+            try {
+                ventana?.let { quitar(it.context.getSystemService(Context.WINDOW_SERVICE) as WindowManager, it) }
+            } catch (_: Exception) {
+            }
+            ventana = null
+        }
+    }
+
     // Con el móvil bloqueado o con la pantalla apagada, una ventana superpuesta queda oculta tras el bloqueo.
     // Una notificación de pantalla completa sí lo atraviesa: enciende la pantalla y abre la app (que ya
     // se muestra sobre el bloqueo mientras suena la llamada) con los botones de Atender y Colgar.
     // Si Android no permite la pantalla completa, al menos sale como aviso de llamada en el bloqueo.
+    @Volatile private var avisoVez = 0L
+
     private fun avisoPantalla(c: Context, nombre: String, video: Boolean) {
+        // La misma llamada llega por Google y por la app: la pantalla completa se lanza solo una vez
+        val ahora = System.currentTimeMillis()
+        if (ahora - avisoVez < 25000) return
+        avisoVez = ahora
         try {
             val nm = c.getSystemService(NotificationManager::class.java)
             if (Build.VERSION.SDK_INT >= 26) {
@@ -101,6 +128,7 @@ object Emergente {
                 .setCategory(Notification.CATEGORY_CALL)
                 .setVisibility(Notification.VISIBILITY_PUBLIC)
                 .setOngoing(true)
+                .setOnlyAlertOnce(true)
                 .setAutoCancel(true)
                 .setContentIntent(pi)
                 .setFullScreenIntent(pi, true)
@@ -230,6 +258,7 @@ object Emergente {
     }
 
     private fun enLlamada(c: Context, imagen: Bitmap, de: String) {
+        if (appVisible) return // la app ya está delante con los botones de Atender y Colgar
         quitarVentana(c)
         val wm = c.getSystemService(Context.WINDOW_SERVICE) as WindowManager
         // Un aviso de mensaje (p. ej. "Llamada perdida") no puede quedar tapando los botones de Atender y Colgar
@@ -532,6 +561,7 @@ object Emergente {
         if (Build.VERSION.SDK_INT < 24) return
         val nm = c.getSystemService(NotificationManager::class.java)
         for (n in nm.activeNotifications) {
+            if (n.id == NOTI_LLAMADA) continue
             if (n.notification.getLargeIcon() != null) continue
             val nueva = Notification.Builder.recoverBuilder(c, n.notification)
                 .setLargeIcon(Icon.createWithResource(c, R.drawable.aviso_color))
