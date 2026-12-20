@@ -316,6 +316,7 @@ class _VentanaPerdidas extends State<VentanaPerdidas> {
             height: altoCab,
             child: Stack(children: [
               Positioned.fill(child: Image.asset('assets/imagenes/pf_cab.jpg', fit: BoxFit.fill, filterQuality: FilterQuality.high)),
+              Positioned(left: 54 * esc, top: 110 * esc, width: 380 * esc, child: Image.asset('assets/imagenes/pf_logo_perdidas.png', fit: BoxFit.fitWidth, filterQuality: FilterQuality.high)),
               Positioned(
                 left: 0,
                 top: 145 * esc - 24,

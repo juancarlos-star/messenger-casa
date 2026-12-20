@@ -295,6 +295,7 @@ class _Grabaciones extends State<Grabaciones> {
           child: MediaQuery(
             data: MediaQuery.of(context).copyWith(textScaler: TextScaler.noScaling),
             child: VentanaWlm(
+              logo: v ? 'pf_logo_video' : 'pf_logo_llamadas',
               alCerrar: () => Navigator.pop(context),
               textoPie: pendientes > 0 ? 'Subiendo grabación al NAS...' : (n == 0 ? 'Sin grabaciones' : '$n ${n == 1 ? 'grabación guardada' : 'grabaciones guardadas'}'),
               cuerpo: Column(children: [

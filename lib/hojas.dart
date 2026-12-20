@@ -167,7 +167,9 @@ class VentanaWlm extends StatelessWidget {
   final List<Widget> botones;
   final bool expandir;
   final VoidCallback? alCerrar;
-  const VentanaWlm({super.key, required this.cuerpo, this.textoPie, this.botones = const [], this.expandir = true, this.alCerrar});
+  final String? logo; // imagen de título que sustituye al muñequito de la barra
+  final double? logoPie; // alto del logo Windows Live del pie (más pequeño si hace falta sitio)
+  const VentanaWlm({super.key, required this.cuerpo, this.textoPie, this.botones = const [], this.expandir = true, this.alCerrar, this.logo, this.logoPie});
 
   @override
   Widget build(BuildContext context) {
@@ -181,7 +183,7 @@ class VentanaWlm extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
             decoration: const BoxDecoration(color: Color(0xFFD7E8F1), border: Border(top: BorderSide(color: Color(0xFFBBD3E0)))),
             child: Row(children: [
-              Image.asset('assets/imagenes/logo_wl.png', height: 24, fit: BoxFit.contain),
+              logoPie != null ? Image.asset('assets/imagenes/pf_wl.png', height: logoPie, fit: BoxFit.contain) : Image.asset('assets/imagenes/logo_wl.png', height: 24, fit: BoxFit.contain),
               if (textoPie != null) ...[
                 Container(width: 1, height: 22, margin: const EdgeInsets.symmetric(horizontal: 10), color: const Color(0xFF9FB6C4)),
                 Flexible(child: Text(textoPie!, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 16, color: Color(0xFF3F4B55)))),
@@ -203,10 +205,13 @@ class VentanaWlm extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(7, 0, 7, 7),
       child: Column(mainAxisSize: expandir ? MainAxisSize.max : MainAxisSize.min, children: [
         SizedBox(
-          height: 32,
+          height: logo != null ? 46 : 32,
           child: Row(children: [
-            const SizedBox(width: 4),
-            Image.asset('assets/imagenes/ic_wlm.png', width: 20, height: 20),
+            const SizedBox(width: 6),
+            if (logo != null)
+              Image.asset('assets/imagenes/$logo.png', height: 36, fit: BoxFit.contain, filterQuality: FilterQuality.high)
+            else
+              Image.asset('assets/imagenes/ic_wlm.png', width: 20, height: 20),
             const Spacer(),
             if (alCerrar != null)
               InkWell(

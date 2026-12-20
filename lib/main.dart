@@ -2187,7 +2187,7 @@ class _Chat extends State<Chat> {
         opacity: subiendo ? .4 : 1,
         child: boton(
           false,
-          const Text('Enviar', style: TextStyle(color: Color(0xFF0A2D58), fontWeight: FontWeight.bold, fontSize: 28)),
+          const Text('Enviar', style: TextStyle(color: Color(0xFF0A2D58), fontWeight: FontWeight.bold, fontSize: 21)),
           subiendo
               ? null
               : () {
@@ -2323,18 +2323,18 @@ class _Chat extends State<Chat> {
                 abajo(594, 198, 150, 93, botonVoz()),
                 abajo(594, 96, 150, 93, botonEnviar()),
                 abajo(530, 40, 54, 52, icono('ch_buscar', 'Buscar', abrirBusqueda)),
-                arriba(602, 188, 108, 108, GestureDetector(
+                arriba(590, 188, 146, 146, GestureDetector(
                     onLongPress: esGrupo ? () => opcionesMiembro(primero) : null,
                     child: FittedBox(child: Avatar('${primero['username']}', (primero['avatar'] ?? 0) as int, 68, '${primero['status']}')))),
-                abajo(618, 316, 108, 108, FittedBox(child: Avatar(yo, miAvatar, 68, miEstado))),
+                abajo(590, 304, 146, 146, FittedBox(child: Avatar(yo, miAvatar, 68, miEstado))),
                 // Fotos del resto del grupo, pegadas a la ventana (debajo de la del contacto)
-                for (var i = 0; i < resto.length && i < ((caja.maxHeight / s) - 187 - 108 - 306 - 8) ~/ 118; i++)
-                  arriba(602, 306 + i * 118.0, 108, 112, GestureDetector(
+                for (var i = 0; i < resto.length && i < ((caja.maxHeight / s) - 450 - 342) ~/ 118; i++)
+                  arriba(590, 342 + i * 118.0, 146, 112, GestureDetector(
                     onLongPress: () => opcionesMiembro(resto[i]),
                     child: Column(children: [
                       SizedBox(
-                          width: 108 * s,
-                          height: 78 * s,
+                          width: 146 * s,
+                          height: 94 * s,
                           child: FittedBox(child: Avatar('${resto[i]['username']}', (resto[i]['avatar'] ?? 0) as int, 68, '${resto[i]['status']}'))),
                       Text('${resto[i]['display_name']}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 10, color: Colors.black87)),
                     ]),

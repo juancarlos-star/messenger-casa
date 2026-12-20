@@ -448,10 +448,10 @@ class _PantallaDibujo extends State<PantallaDibujo> {
         padding: const EdgeInsets.fromLTRB(7, 0, 7, 7),
         child: Column(children: [
           SizedBox(
-            height: 30,
+            height: 44,
             child: Row(children: [
-              const SizedBox(width: 3),
-              Image.asset('assets/imagenes/ic_wlm.png', width: 20, height: 20),
+              const SizedBox(width: 5),
+              Image.asset('assets/imagenes/pf_logo_mano.png', height: 34, fit: BoxFit.contain, filterQuality: FilterQuality.high),
             ]),
           ),
           Expanded(

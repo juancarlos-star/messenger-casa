@@ -140,6 +140,8 @@ class _VentanaInvitarState extends State<_VentanaInvitar> {
           data: MediaQuery.of(context).copyWith(textScaler: TextScaler.noScaling),
           child: VentanaWlm(
             expandir: false,
+            logo: 'pf_logo_invitar',
+            logoPie: 15,
             alCerrar: () => Navigator.pop(context),
             botones: [
               BotonWlm('Invitar', azul: true, alTocar: marcados.isEmpty ? null : () => Navigator.pop(context, [for (final c in (l ?? <Map>[])) if (marcados.contains('${c['username']}')) c])),
