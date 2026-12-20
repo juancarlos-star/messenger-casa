@@ -2,6 +2,9 @@ package xyz.jctecnologia.msn_casa
 
 import android.app.Activity
 import android.app.Notification
+import android.app.NotificationChannel
+import android.app.PendingIntent
+import android.app.KeyguardManager
 import android.app.NotificationManager
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -58,9 +61,55 @@ object Emergente {
     private var ventana: View? = null
 
     fun quitarLlamada(c: Context) {
+        quitarVentana(c)
+        try {
+            c.getSystemService(NotificationManager::class.java).cancel(NOTI_LLAMADA)
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun quitarVentana(c: Context) {
         Timbre.detener()
         ventana?.let { quitar(c.getSystemService(Context.WINDOW_SERVICE) as WindowManager, it) }
         ventana = null
+    }
+
+    private const val NOTI_LLAMADA = 7001
+
+    // Con el móvil bloqueado o con la pantalla apagada, una ventana superpuesta queda oculta tras el bloqueo.
+    // Una notificación de pantalla completa sí lo atraviesa: enciende la pantalla y abre la app (que ya
+    // se muestra sobre el bloqueo mientras suena la llamada) con los botones de Atender y Colgar.
+    // Si Android no permite la pantalla completa, al menos sale como aviso de llamada en el bloqueo.
+    private fun avisoPantalla(c: Context, nombre: String, video: Boolean) {
+        try {
+            val nm = c.getSystemService(NotificationManager::class.java)
+            if (Build.VERSION.SDK_INT >= 26) {
+                val ch = NotificationChannel("llamada_pantalla", "Llamada entrante (pantalla)", NotificationManager.IMPORTANCE_HIGH)
+                ch.setSound(null, null) // el timbre ya lo pone la app; así no suena doble
+                ch.enableVibration(false)
+                ch.lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+                nm.createNotificationChannel(ch)
+            }
+            val abrir = c.packageManager.getLaunchIntentForPackage(c.packageName)
+                ?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP) ?: return
+            val pi = PendingIntent.getActivity(c, NOTI_LLAMADA, abrir, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+            val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(c, "llamada_pantalla") else Notification.Builder(c)
+            b.setSmallIcon(R.drawable.ic_aviso)
+                .setLargeIcon(Icon.createWithResource(c, R.drawable.aviso_color))
+                .setContentTitle(nombre)
+                .setContentText(if (video) "Videollamada entrante" else "Llamada entrante")
+                .setCategory(Notification.CATEGORY_CALL)
+                .setVisibility(Notification.VISIBILITY_PUBLIC)
+                .setOngoing(true)
+                .setAutoCancel(true)
+                .setContentIntent(pi)
+                .setFullScreenIntent(pi, true)
+            @Suppress("DEPRECATION")
+            if (Build.VERSION.SDK_INT < 26) b.setPriority(Notification.PRIORITY_MAX)
+            if (Build.VERSION.SDK_INT >= 26) b.setTimeoutAfter(50000)
+            nm.notify(NOTI_LLAMADA, b.build())
+        } catch (_: Exception) {
+        }
     }
 
     private class Contacto(val nombre: String, val foto: Bitmap?, val estado: String, val usuario: String)
@@ -150,7 +199,14 @@ object Emergente {
 
     fun llamada(c: Context, usuario: String, video: Boolean) {
         llamadaHasta = System.currentTimeMillis() + 60000
+        val dormido = try {
+            (c.getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager).isKeyguardLocked ||
+                !(c.getSystemService(Context.POWER_SERVICE) as PowerManager).isInteractive
+        } catch (_: Exception) {
+            false
+        }
         despertarPantalla(c)
+        if (dormido) avisoPantalla(c, usuario, video)
         if (!puede(c)) return
         pendiente = null // un chat que quedó pendiente no debe abrirse encima de la llamada
         thread {
@@ -174,7 +230,7 @@ object Emergente {
     }
 
     private fun enLlamada(c: Context, imagen: Bitmap, de: String) {
-        quitarLlamada(c)
+        quitarVentana(c)
         val wm = c.getSystemService(Context.WINDOW_SERVICE) as WindowManager
         // Un aviso de mensaje (p. ej. "Llamada perdida") no puede quedar tapando los botones de Atender y Colgar
         actual?.let { quitar(wm, it) }
@@ -264,6 +320,10 @@ object Emergente {
     private var ultimaVez = 0L
     private var ultimoDeApp = false
 
+    // Android 14+ pide activar a mano las notificaciones a pantalla completa en apps que no son de llamadas
+    private fun pantallaCompleta(c: Context): Boolean =
+        Build.VERSION.SDK_INT < 34 || c.getSystemService(NotificationManager::class.java).canUseFullScreenIntent()
+
     private fun puede(c: Context) = Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(c)
 
     private fun abrir(a: Activity, i: Intent): Boolean = try {
@@ -295,7 +355,11 @@ object Emergente {
         if (cual == "respuesta") return tomarRespuesta()
         val marca = Build.MANUFACTURER.lowercase()
         val xiaomi = marca.contains("xiaomi") || marca.contains("redmi") || marca.contains("poco")
-        if (cual == "info") return mapOf("superponer" to puede(a), "xiaomi" to xiaomi, "bateria" to sinRestriccion(a))
+        if (cual == "info") return mapOf("superponer" to puede(a), "xiaomi" to xiaomi, "bateria" to sinRestriccion(a), "pantalla" to pantallaCompleta(a))
+        if (cual == "pantalla") {
+            if (Build.VERSION.SDK_INT >= 34 && abrir(a, Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, paquete))) return true
+            return abrir(a, detalles)
+        }
         if (cual == "bateria") return pedirBateria(a, paquete, detalles, xiaomi)
         val i = when (cual) {
             "superponer" -> Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, paquete)
