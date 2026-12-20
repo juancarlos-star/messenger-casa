@@ -111,6 +111,7 @@ jobs:
                   super.onResume()
                   Emergente.appVisible = true
                   pantallaLlamada(true)
+                  Emergente.alAbrirseConLlamada()
               }
 
               override fun onPause() {
@@ -136,7 +137,7 @@ jobs:
                           return@setMethodCallHandler
                       }
                       if (llamada.method == "quitarNotis") {
-                          (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).cancelAll()
+                          Emergente.quitarNotis(applicationContext)
                           res.success(true)
                           return@setMethodCallHandler
                       }
