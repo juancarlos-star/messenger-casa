@@ -1,9 +1,6 @@
 package xyz.jctecnologia.msn_casa
 
 import android.app.Activity
-import android.app.KeyguardManager
-import android.app.NotificationChannel
-import android.app.PendingIntent
 import android.app.Notification
 import android.app.NotificationManager
 import android.content.BroadcastReceiver
@@ -34,6 +31,7 @@ import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.ImageView
 import org.json.JSONArray
+import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import kotlin.concurrent.thread
@@ -48,6 +46,8 @@ object Emergente {
     // Dart lo recoge cuando la app ya está abierta y la llamada está sonando.
     @Volatile var respuesta: String? = null
     @Volatile var respuestaHasta = 0L
+    // Mientras suena una llamada, la app puede abrirse encima de la pantalla de bloqueo
+    @Volatile var llamadaHasta = 0L
 
     fun tomarRespuesta(): String {
         val r = respuesta
@@ -58,14 +58,15 @@ object Emergente {
     private var ventana: View? = null
 
     fun quitarLlamada(c: Context) {
-        try {
-            (c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).cancel(ID_LLAMADA)
-        } catch (_: Exception) {}
+        Timbre.detener()
         ventana?.let { quitar(c.getSystemService(Context.WINDOW_SERVICE) as WindowManager, it) }
         ventana = null
     }
 
-    private fun datos(c: Context, usuario: String): Triple<String, Bitmap?, String> {
+    private class Contacto(val nombre: String, val foto: Bitmap?, val estado: String, val usuario: String)
+
+    private fun datos(c: Context, usuario: String): Contacto {
+        var nick = usuario
         var nombre = usuario
         var foto: Bitmap? = null
         var estado = "offline"
@@ -79,7 +80,7 @@ object Emergente {
                 if (x.optString("username") != usuario && x.optString("display_name") != usuario) continue
                 nombre = x.optString("display_name", usuario)
                 estado = x.optString("status", "offline")
-                val nick = x.optString("username")
+                nick = x.optString("username")
                 val v = x.optLong("avatar", 0L)
                 if (v > 0) {
                     val f = java.io.File(c.filesDir, "foto_" + nick + "_" + v)
@@ -90,7 +91,7 @@ object Emergente {
             }
         } catch (_: Exception) {
         }
-        return Triple(nombre, foto, estado)
+        return Contacto(nombre, foto, estado, nick)
     }
 
 
@@ -128,74 +129,35 @@ object Emergente {
         l.restore()
     }
 
-    private const val ID_LLAMADA = 4242
-
-    // Móvil con la pantalla apagada o bloqueado: una ventana flotante no se ve ahí
-    private fun bloqueado(c: Context): Boolean {
-        val km = c.getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
-        val pm = c.getSystemService(Context.POWER_SERVICE) as PowerManager
-        return km.isKeyguardLocked || !pm.isInteractive
-    }
-
-    // Enciende la pantalla y abre la app encima de la pantalla de bloqueo, donde está el Atender/Rechazar de la llamada
-    @Suppress("DEPRECATION")
-    private fun sobreBloqueo(c: Context, usuario: String, video: Boolean) {
-        pendiente = null
-        try {
-            val pm = c.getSystemService(Context.POWER_SERVICE) as PowerManager
-            pm.newWakeLock(PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP, "msn:llamada").acquire(15000L)
-        } catch (_: Exception) {}
-        val abrir = Intent(c, MainActivity::class.java).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-            putExtra("llamada_bloqueada", true)
-        }
-        thread {
-            val nombre = datos(c, usuario).first
-            try {
-                val nm = c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-                if (Build.VERSION.SDK_INT >= 26) {
-                    val canal = NotificationChannel("llamada_pantalla", "Llamada con el móvil bloqueado", NotificationManager.IMPORTANCE_HIGH)
-                    canal.setSound(null, null)
-                    canal.enableVibration(false)
-                    nm.createNotificationChannel(canal)
-                }
-                val pi = PendingIntent.getActivity(c, ID_LLAMADA, abrir, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-                val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(c, "llamada_pantalla") else Notification.Builder(c)
-                b.setSmallIcon(R.drawable.ic_aviso)
-                    .setContentTitle(nombre)
-                    .setContentText(if (video) "Videollamada entrante" else "Llamada entrante")
-                    .setCategory(Notification.CATEGORY_CALL)
-                    .setPriority(Notification.PRIORITY_HIGH)
-                    .setOngoing(true)
-                    .setAutoCancel(true)
-                    .setContentIntent(pi)
-                    .setFullScreenIntent(pi, true)
-                if (Build.VERSION.SDK_INT >= 26) b.setTimeoutAfter(50000L)
-                nm.notify(ID_LLAMADA, b.build())
-            } catch (_: Exception) {}
-            // Además se intenta abrir directamente (Android lo permite con el permiso de ventanas flotantes)
-            principal.post {
-                try {
-                    c.startActivity(abrir)
-                } catch (_: Exception) {}
-            }
-        }
-    }
-
     // Tarjeta de llamada entrante: mismo fondo que los avisos, con los botones Atender y Colgar de la imagen modelo
     private const val BTN_Y = 520f
     private const val ATENDER_X = 76f
     private const val COLGAR_X = 664f
 
-    fun llamada(c: Context, usuario: String, video: Boolean) {
-        if (bloqueado(c)) {
-            sobreBloqueo(c, usuario, video)
-            return
+    // Enciende la pantalla aunque el móvil esté dormido o bloqueado
+    @Suppress("DEPRECATION")
+    fun despertarPantalla(c: Context) {
+        try {
+            val pm = c.getSystemService(Context.POWER_SERVICE) as PowerManager
+            val w = pm.newWakeLock(
+                PowerManager.FULL_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP or PowerManager.ON_AFTER_RELEASE,
+                "msn:llamada"
+            )
+            w.acquire(30000L)
+        } catch (_: Exception) {
         }
+    }
+
+    fun llamada(c: Context, usuario: String, video: Boolean) {
+        llamadaHasta = System.currentTimeMillis() + 60000
+        despertarPantalla(c)
         if (!puede(c)) return
         pendiente = null // un chat que quedó pendiente no debe abrirse encima de la llamada
         thread {
-            val (nombre, foto, estado) = datos(c, usuario)
+            val d = datos(c, usuario)
+            val nombre = d.nombre
+            val foto = d.foto
+            val estado = d.estado
             val sin = BitmapFactory.Options().apply { inScaled = false; inMutable = true }
             val img = BitmapFactory.decodeResource(c.resources, R.drawable.emergente_fondo, sin)
             val l = Canvas(img)
@@ -207,13 +169,15 @@ object Emergente {
             l.drawText(TextUtils.ellipsize(nombre, tp, 740f, TextUtils.TruncateAt.END).toString(), 450f, 305f, tp)
             val sub = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 58f; color = Color.rgb(60, 75, 95) }
             l.drawText(if (video) "Videollamada entrante" else "Llamada entrante", 450f, 400f, sub)
-            principal.post { enLlamada(c, img) }
+            principal.post { enLlamada(c, img, d.usuario) }
         }
     }
 
-    private fun enLlamada(c: Context, imagen: Bitmap) {
+    private fun enLlamada(c: Context, imagen: Bitmap, de: String) {
         quitarLlamada(c)
         val wm = c.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+        // Un aviso de mensaje (p. ej. "Llamada perdida") no puede quedar tapando los botones de Atender y Colgar
+        actual?.let { quitar(wm, it) }
         val ancho = (c.resources.displayMetrics.widthPixels * 0.66f).toInt()
         val alto = ancho * imagen.height / imagen.width
         val vista = ImageView(c)
@@ -224,8 +188,11 @@ object Emergente {
         marco.addView(vista, FrameLayout.LayoutParams(ancho, alto))
         @Suppress("DEPRECATION")
         val tipo = if (Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else WindowManager.LayoutParams.TYPE_PHONE
-        val p = WindowManager.LayoutParams(ancho, alto, tipo,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL, PixelFormat.TRANSLUCENT)
+        @Suppress("DEPRECATION")
+        val banderas = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+            WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON or WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON or
+            WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED
+        val p = WindowManager.LayoutParams(ancho, alto, tipo, banderas, PixelFormat.TRANSLUCENT)
         p.gravity = Gravity.BOTTOM or Gravity.END
         vista.setOnTouchListener { _, e ->
             if (e.action == MotionEvent.ACTION_UP) {
@@ -241,12 +208,16 @@ object Emergente {
                 val colgar = y in BTN_Y..(BTN_Y + 184f) && x in COLGAR_X..(COLGAR_X + 536f)
                 if (atender || colgar) {
                     respuesta = if (atender) "ok" else "no"
-                    respuestaHasta = System.currentTimeMillis() + 45000
+                    respuestaHasta = System.currentTimeMillis() + 25000
                 }
                 pendiente = null
                 // Colgar: si la app ya está viva se avisa al momento; si no, Dart lo aplica cuando llegue la llamada
-                if (colgar) alPulsar?.invoke(false)
+                if (colgar) {
+                    alPulsar?.invoke(false)
+                    rechazarEnServidor(c, de) // avisa al que llama aunque la app no pueda hacerlo
+                }
                 // Atender (y tocar fuera de los botones) abre la app; la llamada se contesta ya con la app delante
+                if (atender) alPulsar?.invoke(true)
                 if (!colgar) {
                     c.packageManager.getLaunchIntentForPackage(c.packageName)?.let {
                         c.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -261,10 +232,32 @@ object Emergente {
             return
         }
         ventana = marco
+        Timbre.iniciar(c, "entrante") // suena en el altavoz hasta que se atienda, se cuelgue o se cierre
         vista.animate().translationY(0f).setDuration(500).start()
         principal.postDelayed({ if (ventana === marco) quitarLlamada(c) }, 50000)
     }
     private const val BASE = "https://msn.jctecnologia.xyz/api/"
+
+    // Colgar desde la tarjeta: se le dice directamente al servidor, para que el que llama lo sepa al momento
+    private fun rechazarEnServidor(c: Context, de: String) {
+        if (de.isEmpty()) return
+        thread {
+            try {
+                val token = c.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE).getString("flutter.token", "") ?: ""
+                val h = URL(BASE + "llamada/rechazar").openConnection() as HttpURLConnection
+                h.requestMethod = "POST"
+                h.doOutput = true
+                h.setRequestProperty("Authorization", "Bearer $token")
+                h.setRequestProperty("Content-Type", "application/json")
+                h.connectTimeout = 4000
+                h.readTimeout = 4000
+                h.outputStream.use { it.write(JSONObject().put("de", de).toString().toByteArray()) }
+                h.responseCode
+                h.disconnect()
+            } catch (_: Exception) {
+            }
+        }
+    }
     private val principal = Handler(Looper.getMainLooper())
     private var actual: View? = null
     private var ultimoTexto = ""
@@ -336,6 +329,7 @@ object Emergente {
                 ultimoDeApp = deApp
             }
         }
+        if (ventana != null) return // hay una llamada sonando: ningún aviso encima
         if (repetida || !puede(c)) {
             if (usuario != null) Sonido.tocar(c, "mensaje") {}
             return
@@ -425,6 +419,7 @@ object Emergente {
 
     // Sube desde abajo a la derecha, se queda 2 segundos y vuelve a bajar
     private fun enPantalla(c: Context, imagen: Bitmap, destino: String) {
+        if (ventana != null) return // el aviso llegó tarde: la tarjeta de llamada va primero
         val wm = c.getSystemService(Context.WINDOW_SERVICE) as WindowManager
         actual?.let { quitar(wm, it) }
         val ancho = (c.resources.displayMetrics.widthPixels * 0.72f).toInt()
@@ -519,6 +514,16 @@ object Sonido {
     }
 
     fun tocar(c: Context, nombre: String, alSonar: () -> Unit) {
+        // Timbres de llamada (se repiten hasta pedir que paren)
+        if (nombre.startsWith("timbre_")) {
+            when (nombre) {
+                "timbre_entrante" -> Timbre.iniciar(c, "entrante")
+                "timbre_saliente" -> Timbre.iniciar(c, "saliente")
+                else -> Timbre.detener()
+            }
+            alSonar()
+            return
+        }
         cargar(c)
         val id = ids[nombre]
         if (id == null) {
@@ -541,6 +546,45 @@ object Sonido {
     }
 }
 
+// Timbre de las llamadas, en bucle: "entrante" (galaxy bells, por el altavoz) o "saliente" (el tono de llamando)
+object Timbre {
+    private var mp: android.media.MediaPlayer? = null
+    private var cual = ""
+
+    @Synchronized
+    fun iniciar(c: Context, que: String) {
+        if (mp != null && cual == que) return
+        detener()
+        try {
+            val nombre = if (que == "entrante") "timbre.mp3" else "llamando.mp3"
+            val f = java.io.File(c.cacheDir, nombre)
+            if (!f.exists() || f.length() == 0L) {
+                c.assets.open("flutter_assets/assets/sonidos/$nombre").use { i -> f.outputStream().use { o -> i.copyTo(o) } }
+            }
+            val usos = if (que == "entrante") AudioAttributes.USAGE_MEDIA else AudioAttributes.USAGE_VOICE_COMMUNICATION
+            val p = android.media.MediaPlayer()
+            p.setAudioAttributes(AudioAttributes.Builder().setUsage(usos).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
+            p.setDataSource(f.path)
+            p.isLooping = true
+            p.prepare()
+            p.start()
+            mp = p
+            cual = que
+        } catch (_: Exception) {
+            mp = null
+            cual = ""
+        }
+    }
+
+    @Synchronized
+    fun detener() {
+        try { mp?.stop() } catch (_: Exception) {}
+        try { mp?.release() } catch (_: Exception) {}
+        mp = null
+        cual = ""
+    }
+}
+
 // Recibe el aviso de Google aunque la app esté cerrada
 class ReceptorEmergente : BroadcastReceiver() {
     override fun onReceive(c: Context, i: Intent) {
@@ -551,6 +595,7 @@ class ReceptorEmergente : BroadcastReceiver() {
         val pendiente = goAsync()
         val t = texto.lowercase()
         if (t.contains("llamada entrante")) {
+            Emergente.respuesta = null // lo pulsado en una llamada anterior no vale para esta
             Emergente.llamada(app, titulo ?: "", t.contains("videollamada"))
         } else {
             Emergente.mostrar(app, null, titulo, texto)
