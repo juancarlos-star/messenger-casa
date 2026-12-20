@@ -232,7 +232,7 @@ jobs:
           cp nativo/emergente_fondo.png nativo/emergente_usuario.png nativo/aviso_color.png nativo/emergente_llamada.jpg $R/drawable-nodpi/
           cp nativo/Emergente.kt android/app/src/main/kotlin/xyz/jctecnologia/msn_casa/
           echo '<resources><color name="aviso_verde">#2FA84F</color></resources>' > $R/values/aviso_color.xml
-          sed -i 's|<application|<uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>\n    <application|' $M
+          sed -i 's|<application|<uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>\n    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT"/>\n    <application|' $M
           sed -i 's|</application>|    <receiver android:name=".ReceptorEmergente" android:exported="true" android:permission="com.google.android.c2dm.permission.SEND"><intent-filter android:priority="-10"><action android:name="com.google.android.c2dm.intent.RECEIVE"/></intent-filter></receiver>\n    <meta-data android:name="com.google.firebase.messaging.default_notification_color" android:resource="@color/aviso_verde"/>\n    </application>|' $M
       - name: Bloquear en vertical
         run: |
