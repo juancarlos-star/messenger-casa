@@ -115,9 +115,16 @@ jobs:
               }
 
               override fun onPause() {
+                  // No se quita aquí el permiso de mostrarse sobre el bloqueo: una pausa breve al encender
+                  // la pantalla escondía la app otra vez tras el bloqueo
                   Emergente.appVisible = false
-                  pantallaLlamada(false)
                   super.onPause()
+              }
+
+              // Solo al dejar de verse del todo, y siempre respetando la ventana de la llamada
+              override fun onStop() {
+                  pantallaLlamada(true)
+                  super.onStop()
               }
 
               override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -231,15 +238,17 @@ jobs:
           M=android/app/src/main/AndroidManifest.xml
           mkdir -p $R/drawable-nodpi $R/values
           cp nativo/emergente_fondo.png nativo/emergente_usuario.png nativo/aviso_color.png nativo/emergente_llamada.jpg $R/drawable-nodpi/
-          cp nativo/Emergente.kt android/app/src/main/kotlin/xyz/jctecnologia/msn_casa/
+          cp nativo/Emergente.kt nativo/LlamadaActivity.kt android/app/src/main/kotlin/xyz/jctecnologia/msn_casa/
           echo '<resources><color name="aviso_verde">#2FA84F</color></resources>' > $R/values/aviso_color.xml
           sed -i 's|<application|<uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>\n    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT"/>\n    <application|' $M
-          sed -i 's|</application>|    <receiver android:name=".ReceptorEmergente" android:exported="true" android:permission="com.google.android.c2dm.permission.SEND"><intent-filter android:priority="-10"><action android:name="com.google.android.c2dm.intent.RECEIVE"/></intent-filter></receiver>\n    <meta-data android:name="com.google.firebase.messaging.default_notification_color" android:resource="@color/aviso_verde"/>\n    </application>|' $M
+          sed -i 's|</application>|    <receiver android:name=".ReceptorEmergente" android:exported="true" android:permission="com.google.android.c2dm.permission.SEND"><intent-filter android:priority="-10"><action android:name="com.google.android.c2dm.intent.RECEIVE"/></intent-filter></receiver>\n    <receiver android:name=".AccionLlamada" android:exported="false"/>\n    <activity android:name=".LlamadaActivity" android:exported="false" android:theme="@android:style/Theme.Black.NoTitleBar" android:launchMode="singleTask" android:taskAffinity="" android:excludeFromRecents="true" android:showWhenLocked="true" android:turnScreenOn="true"/>\n    <meta-data android:name="com.google.firebase.messaging.default_notification_color" android:resource="@color/aviso_verde"/>\n    </application>|' $M
       - name: Bloquear en vertical
         run: |
           M=android/app/src/main/AndroidManifest.xml
           sed -i 's|<activity|<activity android:screenOrientation="portrait"|' $M
           grep -q 'screenOrientation="portrait"' $M
+          grep -q 'LlamadaActivity' $M || { echo "Falta LlamadaActivity en el manifiesto"; exit 1; }
+          grep -q 'AccionLlamada' $M || { echo "Falta AccionLlamada en el manifiesto"; exit 1; }
       - run: flutter pub get
       - name: Grabaciones más ligeras (suben 5 veces antes)
         run: |
