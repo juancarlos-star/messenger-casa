@@ -624,18 +624,72 @@ object Emergente {
         }
     }
 
-    // Añade el icono a color a la notificación que ha creado Firebase
+    // Usuario de un contacto a partir del título del aviso (solo con lo guardado en el móvil, sin internet)
+    private fun usuarioLocal(c: Context, titulo: String): String? {
+        try {
+            val f = java.io.File(c.filesDir, "contactos.json")
+            if (!f.exists()) return null
+            val lista = JSONArray(f.readText())
+            for (i in 0 until lista.length()) {
+                val x = lista.getJSONObject(i)
+                val u = x.optString("username")
+                val n = x.optString("display_name")
+                if (u.isEmpty()) continue
+                if (titulo == u || titulo == n) return u
+                if (n.isNotEmpty() && titulo.startsWith("$n ")) return u
+            }
+        } catch (_: Exception) {
+        }
+        return null
+    }
+
+    // Envía una respuesta escrita en la notificación (sin abrir la app)
+    fun enviarMensaje(c: Context, para: String, texto: String, fin: (Boolean) -> Unit) {
+        thread {
+            var ok = false
+            try {
+                val token = c.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE).getString("flutter.token", "") ?: ""
+                val h = URL(BASE + "messages/" + Uri.encode(para)).openConnection() as HttpURLConnection
+                h.requestMethod = "POST"
+                h.doOutput = true
+                h.setRequestProperty("Authorization", "Bearer $token")
+                h.setRequestProperty("Content-Type", "application/json")
+                h.connectTimeout = 8000
+                h.readTimeout = 8000
+                h.outputStream.use { it.write(JSONObject().put("text", texto).toString().toByteArray()) }
+                ok = h.responseCode in 200..299
+                h.disconnect()
+            } catch (_: Exception) {
+            }
+            principal.post { fin(ok) }
+        }
+    }
+
+    // Añade el icono a color a la notificación que ha creado Firebase, y el botón Responder
     fun ponerIcono(c: Context) {
         if (Build.VERSION.SDK_INT < 24) return
         val nm = c.getSystemService(NotificationManager::class.java)
         for (n in nm.activeNotifications) {
             if (n.id == NOTI_LLAMADA) continue
             if (n.notification.getLargeIcon() != null) continue
-            val nueva = Notification.Builder.recoverBuilder(c, n.notification)
+            val b = Notification.Builder.recoverBuilder(c, n.notification)
                 .setLargeIcon(Icon.createWithResource(c, R.drawable.aviso_color))
                 .setOnlyAlertOnce(true)
-                .build()
-            nm.notify(n.tag, n.id, nueva)
+            try {
+                val titulo = n.notification.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString() ?: ""
+                val para = usuarioLocal(c, titulo)
+                if (para != null && n.notification.actions == null) {
+                    val entrada = android.app.RemoteInput.Builder("texto").setLabel("Escribe tu respuesta").build()
+                    val intento = Intent(c, RespuestaRapida::class.java)
+                        .putExtra("usuario", para).putExtra("id", n.id).putExtra("tag", n.tag)
+                    val bandera = PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
+                    val pi = PendingIntent.getBroadcast(c, (n.tag?.hashCode() ?: 0) xor n.id, intento, bandera)
+                    b.addAction(Notification.Action.Builder(Icon.createWithResource(c, R.drawable.ic_aviso), "Responder", pi)
+                        .addRemoteInput(entrada).build())
+                }
+            } catch (_: Exception) {
+            }
+            nm.notify(n.tag, n.id, b.build())
         }
     }
 }
