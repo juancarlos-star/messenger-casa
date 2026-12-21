@@ -1209,6 +1209,8 @@ class _Chat extends State<Chat> {
   // Las demás personas de la conversación de grupo
   List<Map> get miembros => ((contacto['members'] ?? []) as List).cast<Map>();
   String quienEscribe = '';
+  Map? respondiendo; // mensaje al que se está respondiendo
+  Map? editando; // mensaje propio que se está editando
 
   // Solo cuenta como leído si la app está en pantalla
   bool get aLaVista {
@@ -1449,7 +1451,7 @@ class _Chat extends State<Chat> {
         }
       } else if (e['type'] == 'buzz' && (deAqui() || (!esGrupo && e['from'] == null))) {
         recibirZumbido(e['from_name']);
-      } else if (e['type'] == 'hello' || e['type'] == 'read') {
+      } else if (e['type'] == 'hello' || e['type'] == 'read' || e['type'] == 'message_update') {
         cargar();
       } else if (e['type'] == 'message' && (esGrupo ? e['message']['group'] == otro : e['message']['group'] == null && e['message']['from'] == otro)) {
         cargar();
@@ -1502,13 +1504,18 @@ class _Chat extends State<Chat> {
     if (enviando || subiendo || (t.isEmpty && pend == null)) return;
     enviando = true;
     try {
-      if (pend != null) {
+      if (editando != null) {
+        await api('PUT', 'msg/${editando!['id']}', {'text': t});
+        editando = null;
+      } else if (pend != null) {
         setState(() => subiendo = true);
-        await subirArchivo('POST', 'messages/$otro', pend!['path'], pend!['name'], {'text': t});
+        await subirArchivo('POST', 'messages/$otro', pend!['path'], pend!['name'],
+            {'text': t, if (respondiendo != null) 'reply_to': '${respondiendo!['id']}'});
         pend = null;
       } else {
-        await api('POST', 'messages/$otro', {'text': t});
+        await api('POST', 'messages/$otro', {'text': t, if (respondiendo != null) 'reply_to': respondiendo!['id']});
       }
+      respondiendo = null;
       texto.clear();
       await cargar();
     } catch (e) {
@@ -1743,7 +1750,7 @@ class _Chat extends State<Chat> {
     final t = '${m['text'] ?? ''}';
     final gu = f == null ? guinoDeTexto(t) : null;
     if (gu != null) return guinoEnChat(gu);
-    if (f == null) return SelectableText(t, style: estilo);
+    if (f == null) return Text(t, style: estilo);
     Widget adj;
     if (m['type'] == 'image') {
       adj = '${f['name']}'.startsWith('dibujo_') ? DibujoChat(f) : imagen(f);
@@ -1766,7 +1773,7 @@ class _Chat extends State<Chat> {
       );
     }
     if (t.isEmpty) return adj;
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [adj, const SizedBox(height: 4), SelectableText(t, style: estilo)]);
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [adj, const SizedBox(height: 4), Text(t, style: estilo)]);
   }
 
   Widget linea(Map m) {
@@ -1787,16 +1794,191 @@ class _Chat extends State<Chat> {
     }
     if (m['type'] == 'system') return linea({'sistema': true, 'text': m['text']});
     final mio = m['from'] == yo;
+    final borrado = m['deleted'] == true;
     final h = DateTime.fromMillisecondsSinceEpoch(m['created_at']);
     final hora = '${h.day}/${h.month} ${h.hour}:${h.minute.toString().padLeft(2, '0')}';
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onLongPress: () => opcionesMensaje(m),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text.rich(TextSpan(style: const TextStyle(color: Colors.grey, fontSize: 12), children: [
+            TextSpan(text: mio ? miNombre : '${m['from_name'] ?? contacto['display_name']}', style: const TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF444444))),
+            TextSpan(text: ' dice:  ($hora)${m['edited_at'] != null && !borrado ? '  (editado)' : ''}${mio && !esGrupo && m['read_at'] != null ? '  ✓ leído' : ''}'),
+          ])),
+          if (!borrado && m['reply'] is Map) citaVista(m['reply'] as Map),
+          Padding(
+            padding: const EdgeInsets.only(left: 12),
+            child: borrado
+                ? const Text('🚫 Se eliminó este mensaje', style: TextStyle(fontSize: 14, fontStyle: FontStyle.italic, color: Colors.black45))
+                : cuerpo(m, mio),
+          ),
+          if (!borrado) reaccionesVista(m),
+        ]),
+      ),
+    );
+  }
+
+  // ---------- Responder, reaccionar, editar y eliminar ----------
+  String resumenMensaje(Map m) {
+    final t = '${m['text'] ?? ''}'.trim();
+    if (t.isNotEmpty) return t;
+    final f = m['file'];
+    if (f == null) return '';
+    return switch (m['type']) {
+      'image' => '📷 Foto',
+      'video' => '🎬 Vídeo',
+      'audio' => '🎤 Nota de voz',
+      _ => '📎 ${f['name']}',
+    };
+  }
+
+  // Recuadro con el mensaje al que se responde, encima de la respuesta
+  Widget citaVista(Map r) => Container(
+        margin: const EdgeInsets.fromLTRB(12, 2, 24, 2),
+        padding: const EdgeInsets.fromLTRB(8, 3, 8, 3),
+        decoration: const BoxDecoration(color: Color(0x14000000), border: Border(left: BorderSide(color: azul, width: 3))),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(r['deleted'] == true ? 'Mensaje eliminado' : '${r['from'] == yo ? 'Tú' : (r['from_name'] ?? '')}',
+              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: azul)),
+          if (r['deleted'] != true) Text('${r['text'] ?? ''}', maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13, color: Colors.black54)),
+        ]),
+      );
+
+  // Reacciones debajo del mensaje; tocar una la pone o la quita
+  Widget reaccionesVista(Map m) {
+    final l = ((m['reactions'] ?? []) as List).cast<Map>();
+    if (l.isEmpty) return const SizedBox.shrink();
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text.rich(TextSpan(style: const TextStyle(color: Colors.grey, fontSize: 12), children: [
-          TextSpan(text: mio ? miNombre : '${m['from_name'] ?? contacto['display_name']}', style: const TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF444444))),
-          TextSpan(text: ' dice:  ($hora)${mio && !esGrupo && m['read_at'] != null ? '  ✓ leído' : ''}'),
-        ])),
-        Padding(padding: const EdgeInsets.only(left: 12), child: cuerpo(m, mio)),
+      padding: const EdgeInsets.only(left: 12, top: 3),
+      child: Wrap(spacing: 4, runSpacing: 4, children: [
+        for (final r in l)
+          InkWell(
+            onTap: () => reaccionar(m, '${r['emoji']}'),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
+              decoration: BoxDecoration(
+                color: (r['users'] as List).contains(yo) ? celeste : Colors.white,
+                border: Border.all(color: borde),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Text('${r['emoji']} ${(r['users'] as List).length}', style: const TextStyle(fontSize: 13)),
+            ),
+          ),
+      ]),
+    );
+  }
+
+  Future<void> reaccionar(Map m, String emoji) async {
+    try {
+      await api('PUT', 'msg/${m['id']}/react', {'emoji': emoji});
+      await cargar();
+    } catch (e) {
+      if (mounted) aviso(context, e);
+    }
+  }
+
+  Future<void> opcionesMensaje(Map m) async {
+    if (m['id'] == null || m['sistema'] == true) return;
+    final mio = m['from'] == yo;
+    final borrado = m['deleted'] == true;
+    final t = '${m['text'] ?? ''}';
+    final puedeEditar = mio &&
+        !borrado &&
+        m['file'] == null &&
+        m['type'] == 'text' &&
+        DateTime.now().millisecondsSinceEpoch - (m['created_at'] as int) < 24 * 3600 * 1000;
+    final accion = await showModalBottomSheet<String>(
+      context: context,
+      builder: (c) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          if (!borrado)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
+                for (final e in const ['👍', '❤️', '😂', '😮', '😢', '🙏'])
+                  InkWell(
+                    onTap: () => Navigator.pop(c, 'emoji:$e'),
+                    child: Padding(padding: const EdgeInsets.all(6), child: Text(e, style: const TextStyle(fontSize: 28))),
+                  ),
+              ]),
+            ),
+          if (!borrado) ListTile(leading: const Icon(Icons.reply), title: const Text('Responder'), onTap: () => Navigator.pop(c, 'responder')),
+          if (t.isNotEmpty) ListTile(leading: const Icon(Icons.copy), title: const Text('Copiar texto'), onTap: () => Navigator.pop(c, 'copiar')),
+          if (puedeEditar) ListTile(leading: const Icon(Icons.edit), title: const Text('Editar'), onTap: () => Navigator.pop(c, 'editar')),
+          if (mio && !borrado)
+            ListTile(
+              leading: const Icon(Icons.delete_outline, color: Colors.red),
+              title: const Text('Eliminar para todos'),
+              onTap: () => Navigator.pop(c, 'eliminar'),
+            ),
+        ]),
+      ),
+    );
+    if (accion == null || !mounted) return;
+    if (accion.startsWith('emoji:')) {
+      reaccionar(m, accion.substring(6));
+    } else if (accion == 'responder') {
+      setState(() {
+        respondiendo = m;
+        editando = null;
+      });
+    } else if (accion == 'copiar') {
+      await Clipboard.setData(ClipboardData(text: t));
+      if (mounted) aviso(context, 'Texto copiado.');
+    } else if (accion == 'editar') {
+      setState(() {
+        editando = m;
+        respondiendo = null;
+        texto.text = t;
+        texto.selection = TextSelection.collapsed(offset: t.length);
+      });
+    } else if (accion == 'eliminar') {
+      final si = await showDialog<bool>(
+        context: context,
+        builder: (c) => AlertDialog(
+          title: const Text('¿Eliminar este mensaje?'),
+          content: const Text('Desaparecerá para todos en la conversación.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancelar')),
+            FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Eliminar')),
+          ],
+        ),
+      );
+      if (si != true) return;
+      try {
+        await api('DELETE', 'msg/${m['id']}');
+        await cargar();
+      } catch (e) {
+        if (mounted) aviso(context, e);
+      }
+    }
+  }
+
+  void cancelarCita() {
+    setState(() {
+      if (editando != null) texto.clear();
+      editando = null;
+      respondiendo = null;
+    });
+  }
+
+  // Barra sobre la caja de escribir: a quién se responde, o qué mensaje se edita
+  Widget barraCita() {
+    final editar = editando != null;
+    final m = editar ? editando! : respondiendo!;
+    final quien = m['from'] == yo ? 'ti' : '${m['from_name'] ?? contacto['display_name']}';
+    return Container(
+      margin: const EdgeInsets.fromLTRB(8, 0, 8, 6),
+      padding: const EdgeInsets.fromLTRB(8, 2, 0, 2),
+      decoration: BoxDecoration(color: Colors.white, border: Border.all(color: borde), borderRadius: BorderRadius.circular(6)),
+      child: Row(children: [
+        Expanded(
+          child: Text(editar ? 'Editando tu mensaje' : 'Respondiendo a $quien: ${resumenMensaje(m)}',
+              maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, color: azul)),
+        ),
+        IconButton(visualDensity: VisualDensity.compact, icon: const Icon(Icons.close, size: 18), onPressed: cancelarCita),
       ]),
     );
   }
@@ -2296,6 +2478,7 @@ class _Chat extends State<Chat> {
                   child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                     if (escribiendo) Text('$quienEscribe está escribiendo un mensaje...', style: const TextStyle(fontSize: 12, fontStyle: FontStyle.italic, color: Colors.black54)),
                     if (subiendo) const LinearProgressIndicator(),
+                    if (respondiendo != null || editando != null) barraCita(),
                     if (pend != null) vistaPrevia(),
                     if (emojis) panelEmojis(),
                     if (fuentes) PanelFuentes(alCambiar: () => setState(() {})),
