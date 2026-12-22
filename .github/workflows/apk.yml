@@ -50,6 +50,13 @@ jobs:
           M=android/app/src/main/AndroidManifest.xml
           sed -i 's|<application|<uses-permission android:name="android.permission.READ_MEDIA_IMAGES"/>\n    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO"/>\n    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32"/>\n    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"/>\n    <uses-permission android:name="android.permission.WAKE_LOCK"/>\n    <uses-permission android:name="android.permission.USE_BIOMETRIC"/>\n    <application|' $M
           grep -c "REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" $M
+      - name: Compartir pantalla e imagen en imagen
+        run: |
+          M=android/app/src/main/AndroidManifest.xml
+          sed -i 's|<application|<uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>\n    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION"/>\n    <application|' $M
+          sed -i 's|android:name=".MainActivity"|android:name=".MainActivity"\n            android:supportsPictureInPicture="true"|' $M
+          sed -i 's|</application>|    <service android:name=".ServicioPantalla" android:exported="false" android:foregroundServiceType="mediaProjection"/>\n    </application>|' $M
+          grep -q 'supportsPictureInPicture' $M && grep -q 'ServicioPantalla' $M
       - name: Desactivar lint de release (se rompe con los paquetes nuevos)
         run: |
           F=android/app/build.gradle.kts
@@ -132,9 +139,20 @@ jobs:
                   Candado.resultado(requestCode, resultCode, data)
               }
 
+              override fun onUserLeaveHint() {
+                  super.onUserLeaveHint()
+                  Pantalla.entrarPip(this)
+              }
+
+              override fun onPictureInPictureModeChanged(dentro: Boolean, config: android.content.res.Configuration) {
+                  super.onPictureInPictureModeChanged(dentro, config)
+                  Pantalla.alCambiarPip?.invoke(dentro)
+              }
+
               override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
                   super.configureFlutterEngine(flutterEngine)
                   val canalApps = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "msn/apps")
+                  Pantalla.alCambiarPip = { dentro -> canalApps.invokeMethod("pip", dentro) }
                   Emergente.alTocar = { canalApps.invokeMethod("abrirChat", null) }
                   Emergente.alPulsar = { ok -> canalApps.invokeMethod("botonLlamada", ok) }
                   canalApps.setMethodCallHandler { llamada, res ->
@@ -150,6 +168,20 @@ jobs:
                       }
                       if (llamada.method == "candado") {
                           Candado.pedir(this@MainActivity, res)
+                          return@setMethodCallHandler
+                      }
+                      if (llamada.method == "pip_permitir") {
+                          Pantalla.pipPermitido = llamada.arguments == true
+                          res.success(true)
+                          return@setMethodCallHandler
+                      }
+                      if (llamada.method == "pantalla_iniciar") {
+                          Pantalla.iniciar(this@MainActivity, res)
+                          return@setMethodCallHandler
+                      }
+                      if (llamada.method == "pantalla_parar") {
+                          Pantalla.parar(this@MainActivity)
+                          res.success(true)
                           return@setMethodCallHandler
                       }
                       if (llamada.method == "quitarNotis") {
@@ -247,7 +279,7 @@ jobs:
           M=android/app/src/main/AndroidManifest.xml
           mkdir -p $R/drawable-nodpi $R/values
           cp nativo/emergente_fondo.png nativo/emergente_usuario.png nativo/aviso_color.png nativo/emergente_llamada.jpg $R/drawable-nodpi/
-          cp nativo/Emergente.kt nativo/LlamadaActivity.kt nativo/RespuestaRapida.kt nativo/Candado.kt android/app/src/main/kotlin/xyz/jctecnologia/msn_casa/
+          cp nativo/Emergente.kt nativo/LlamadaActivity.kt nativo/RespuestaRapida.kt nativo/Candado.kt nativo/Pantalla.kt android/app/src/main/kotlin/xyz/jctecnologia/msn_casa/
           echo '<resources><color name="aviso_verde">#2FA84F</color></resources>' > $R/values/aviso_color.xml
           sed -i 's|<application|<uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>\n    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT"/>\n    <application|' $M
           sed -i 's|</application>|    <receiver android:name=".ReceptorEmergente" android:exported="true" android:permission="com.google.android.c2dm.permission.SEND"><intent-filter android:priority="-10"><action android:name="com.google.android.c2dm.intent.RECEIVE"/></intent-filter></receiver>\n    <receiver android:name=".AccionLlamada" android:exported="false"/>\n    <receiver android:name=".RespuestaRapida" android:exported="false"/>\n    <activity android:name=".LlamadaActivity" android:exported="false" android:theme="@android:style/Theme.Black.NoTitleBar" android:launchMode="singleTask" android:taskAffinity="" android:excludeFromRecents="true" android:showWhenLocked="true" android:turnScreenOn="true"/>\n    <meta-data android:name="com.google.firebase.messaging.default_notification_color" android:resource="@color/aviso_verde"/>\n    </application>|' $M
