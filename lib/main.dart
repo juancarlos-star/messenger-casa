@@ -1222,6 +1222,40 @@ class _Chat extends State<Chat> {
   String quienEscribe = '';
   Map? respondiendo; // mensaje al que se está respondiendo
   Map? editando; // mensaje propio que se está editando
+  int temporal = 0; // segundos que duran los mensajes nuevos (0 = no caducan)
+
+  Future<void> cargarTemporal() async {
+    try {
+      final r = await api('GET', 'temporales/$otro');
+      if (mounted) setState(() => temporal = r['segundos'] ?? 0);
+    } catch (_) {} // servidor sin actualizar o contacto bloqueado
+  }
+
+  Future<void> menuTemporales() async {
+    await cargarTemporal();
+    if (!mounted) return;
+    final s = await showDialog<int>(
+      context: context,
+      builder: (ctx) => SimpleDialog(title: const Text('Mensajes temporales'), children: [
+        const Padding(
+            padding: EdgeInsets.fromLTRB(24, 0, 24, 8),
+            child: Text('Los mensajes nuevos se borran solos para todos al pasar el plazo.')),
+        for (final o in const [(0, 'Desactivados'), (86400, '24 horas'), (604800, '7 días'), (7776000, '90 días')])
+          ListTile(
+              leading: Icon(temporal == o.$1 ? Icons.radio_button_checked : Icons.radio_button_off),
+              title: Text(o.$2),
+              onTap: () => Navigator.pop(ctx, o.$1)),
+      ]),
+    );
+    if (s == null || s == temporal) return;
+    try {
+      await api('PUT', 'temporales/$otro', {'segundos': s});
+      if (mounted) setState(() => temporal = s);
+      await cargar();
+    } catch (e) {
+      if (mounted) aviso(context, e);
+    }
+  }
 
   // Solo cuenta como leído si la app está en pantalla
   bool get aLaVista {
@@ -1498,6 +1532,7 @@ class _Chat extends State<Chat> {
       final r = await api('GET', 'messages/$otro?limit=200');
       if (!mounted) return;
       setState(() => mensajes = r);
+      cargarTemporal();
       revisarGuinos();
       if (aLaVista) await api('POST', 'messages/$otro/read');
     } catch (e) {
@@ -2664,8 +2699,13 @@ class _Chat extends State<Chat> {
                     : estado == 'available' ? Image.asset('assets/imagenes/ch_conectado.png') : estado == 'away' ? Image.asset('assets/imagenes/ch_ausente.png') : IconoEstado(estado, tam: 54 * s)),
                 arriba(86, 18, 650, 60, Align(
                   alignment: Alignment.centerLeft,
-                  child: Text(contacto['blocked'] == true ? '$nombre (bloqueado)' : '$nombre ${contacto['status_text'] ?? ''}', maxLines: 1, overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.black)),
+                  // Tocar el nombre abre los mensajes temporales
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: menuTemporales,
+                    child: Text('${temporal > 0 ? '⏱ ' : ''}${contacto['blocked'] == true ? '$nombre (bloqueado)' : '$nombre ${contacto['status_text'] ?? ''}'}', maxLines: 1, overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.black)),
+                  ),
                 )),
                 for (var i = 0; i < barra.length; i++) arriba(24 + i * 112, 90, 74, 70, icono(barra[i].$1, barra[i].$2, barra[i].$3)),
                 Positioned(
