@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'candado.dart';
 import 'dibujo.dart';
 import 'enlaces.dart';
 import 'fuentes.dart';
@@ -201,6 +202,7 @@ Future<void> main() async {
   yo = p.getString('yo') ?? '';
   miNombre = p.getString('nombre') ?? '';
   if (!(p.getBool('auto') ?? true)) token = '';
+  await iniciarCandado();
   await iniciarPush();
   sonidoNativo('cargar');
   conectar();
@@ -212,6 +214,7 @@ Future<void> main() async {
     if (e['type'] == 'buzz') sonarZumbido();
   });
   ciclo = AppLifecycleListener(onShow: () {
+    candadoAlVolver();
     if (!enSelector) {
       sonar('abrir');
       alAbrir(); // vuelve a Disponible si estaba en Ausente
@@ -219,6 +222,7 @@ Future<void> main() async {
       if (token.isNotEmpty && !hayConexion.value) conectar();
     }
   }, onHide: () {
+    if (!enSelector && !enLlamada) candadoAlSalir();
     // Segundo plano: Ausente al momento (salvo al elegir foto/archivo o durante una llamada)
     if (!enSelector && !enLlamada) alSegundoPlano();
   });
@@ -231,7 +235,7 @@ Future<void> main() async {
     debugShowCheckedModeBanner: false,
     theme: ThemeData(colorSchemeSeed: azul, scaffoldBackgroundColor: Colors.white),
     // Cualquier toque en la pantalla cuenta como actividad (reinicia los 2 minutos)
-    builder: (c, hijo) => Listener(behavior: HitTestBehavior.translucent, onPointerDown: (_) => actividad(), child: hijo),
+    builder: (c, hijo) => Listener(behavior: HitTestBehavior.translucent, onPointerDown: (_) => actividad(), child: Candado(conSesion: () => token.isNotEmpty, hijo: hijo!)),
     home: token.isEmpty ? const Entrar() : const Contactos(),
   ));
   WidgetsBinding.instance.addPostFrameCallback((_) => guiaPermisos());
@@ -899,11 +903,17 @@ class _Contactos extends State<Contactos> {
         onSelected: (v) {
           if (v == 'foto') menuFoto();
           if (v == 'avisos') estadoAvisos();
+          if (v == 'candado') {
+            cambiarCandado().then((t) {
+              if (mounted) aviso(context, t);
+            });
+          }
           if (v == 'salir') salir();
         },
         itemBuilder: (_) => const [
           PopupMenuItem(value: 'foto', child: Text('Cambiar mi foto')),
           PopupMenuItem(value: 'avisos', child: Text('Estado de las notificaciones')),
+          PopupMenuItem(value: 'candado', child: Text('Bloqueo con huella o PIN')),
           PopupMenuItem(value: 'salir', child: Text('Cerrar sesión')),
         ],
       );
