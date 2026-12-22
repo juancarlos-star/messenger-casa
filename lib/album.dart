@@ -42,14 +42,29 @@ class _Album extends State<Album> {
   Future<void> subir(bool camara) async {
     try {
       final lista = await sinSonido(() async {
-        if (!camara) return ImagePicker().pickMultiImage(maxWidth: 2560, maxHeight: 2560, imageQuality: 88);
+        if (!camara) return ImagePicker().pickMultipleMedia(maxWidth: 2560, maxHeight: 2560, imageQuality: 88);
         final x = await ImagePicker().pickImage(source: ImageSource.camera, maxWidth: 2560, maxHeight: 2560, imageQuality: 88);
         return [if (x != null) x];
       });
       for (var i = 0; i < lista.length; i++) {
         if (mounted) setState(() => progreso = 'Subiendo ${i + 1} de ${lista.length}…');
+        if (await lista[i].length() > maxMb * 1024 * 1024) throw '${lista[i].name} pasa de $maxMb MB.';
         await subirArchivo('POST', 'album', lista[i].path, lista[i].name);
       }
+    } catch (e) {
+      if (mounted) aviso(context, e);
+    }
+    if (mounted) setState(() => progreso = '');
+    await cargar();
+  }
+
+  Future<void> grabarVideo() async {
+    try {
+      final x = await sinSonido(() => ImagePicker().pickVideo(source: ImageSource.camera, maxDuration: const Duration(minutes: 3)));
+      if (x == null) return;
+      if (await x.length() > maxMb * 1024 * 1024) throw 'El vídeo pasa de $maxMb MB.';
+      if (mounted) setState(() => progreso = 'Subiendo el vídeo…');
+      await subirArchivo('POST', 'album', x.path, x.name);
     } catch (e) {
       if (mounted) aviso(context, e);
     }
@@ -68,6 +83,11 @@ class _Album extends State<Album> {
       errorBuilder: (_, __, ___) => const Icon(Icons.broken_image, color: Colors.grey));
 
   Future<void> ver(Map f) async {
+    if (f['video'] == true) {
+      await Navigator.push(context,
+          MaterialPageRoute(builder: (_) => VisorVideo({'url': '/api/album/${f['id']}/foto', 'name': '${f['por']} · ${fecha(f['at'])}'})));
+      return;
+    }
     final borrar = await Navigator.push<bool>(
       context,
       MaterialPageRoute(
@@ -83,11 +103,15 @@ class _Album extends State<Album> {
         ),
       ),
     );
-    if (borrar != true || !mounted) return;
+    if (borrar == true) await eliminar(f);
+  }
+
+  Future<void> eliminar(Map f) async {
+    if (!mounted) return;
     final seguro = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
-        title: const Text('¿Borrar esta foto para todos?'),
+        title: const Text('¿Borrar para todos?'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancelar')),
           FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Borrar')),
@@ -111,7 +135,7 @@ class _Album extends State<Album> {
             if (progreso.isNotEmpty) Padding(padding: const EdgeInsets.all(8), child: Text(progreso)),
             Expanded(
               child: fotos.isEmpty
-                  ? const Center(child: Text('Todavía no hay fotos'))
+                  ? const Center(child: Text('Todavía no hay fotos ni vídeos'))
                   : GridView.builder(
                       padding: const EdgeInsets.all(3),
                       gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 3, mainAxisSpacing: 3, crossAxisSpacing: 3),
@@ -119,18 +143,26 @@ class _Album extends State<Album> {
                       itemBuilder: (_, i) => GestureDetector(
                         key: ValueKey(fotos[i]['id']),
                         onTap: () => ver(fotos[i]),
-                        child: imagen(fotos[i], 'mini', BoxFit.cover),
+                        onLongPress: fotos[i]['mia'] == true ? () => eliminar(fotos[i]) : null,
+                        child: fotos[i]['video'] == true
+                            ? Stack(fit: StackFit.expand, children: [
+                                imagen(fotos[i], 'mini', BoxFit.cover),
+                                const Center(child: Icon(Icons.play_circle_fill, color: Colors.white, size: 40)),
+                              ])
+                            : imagen(fotos[i], 'mini', BoxFit.cover),
                       ),
                     ),
             ),
             Padding(
               padding: const EdgeInsets.all(8),
-              child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+              child: Wrap(alignment: WrapAlignment.center, runSpacing: 4, children: [
                 FilledButton.icon(
-                    onPressed: progreso.isEmpty ? () => subir(false) : null, icon: const Icon(Icons.photo_library), label: const Text('Subir fotos')),
+                    onPressed: progreso.isEmpty ? () => subir(false) : null, icon: const Icon(Icons.photo_library), label: const Text('Subir')),
                 const SizedBox(width: 8),
                 OutlinedButton.icon(
-                    onPressed: progreso.isEmpty ? () => subir(true) : null, icon: const Icon(Icons.photo_camera), label: const Text('Cámara')),
+                    onPressed: progreso.isEmpty ? () => subir(true) : null, icon: const Icon(Icons.photo_camera), label: const Text('Foto')),
+                const SizedBox(width: 8),
+                OutlinedButton.icon(onPressed: progreso.isEmpty ? grabarVideo : null, icon: const Icon(Icons.videocam), label: const Text('Vídeo')),
               ]),
             ),
           ]),
