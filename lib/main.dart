@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'candado.dart';
+import 'casa.dart';
 import 'dibujo.dart';
 import 'enlaces.dart';
 import 'fuentes.dart';
@@ -904,6 +905,7 @@ class _Contactos extends State<Contactos> {
         onSelected: (v) {
           if (v == 'foto') menuFoto();
           if (v == 'avisos') estadoAvisos();
+          if (v == 'casa') Navigator.push(context, MaterialPageRoute(builder: (_) => const Casa()));
           if (v == 'candado') {
             cambiarCandado().then((t) {
               if (mounted) aviso(context, t);
@@ -914,6 +916,7 @@ class _Contactos extends State<Contactos> {
         itemBuilder: (_) => const [
           PopupMenuItem(value: 'foto', child: Text('Cambiar mi foto')),
           PopupMenuItem(value: 'avisos', child: Text('Estado de las notificaciones')),
+          PopupMenuItem(value: 'casa', child: Text('Compra y calendario')),
           PopupMenuItem(value: 'candado', child: Text('Bloqueo con huella o PIN')),
           PopupMenuItem(value: 'salir', child: Text('Cerrar sesión')),
         ],
@@ -1497,7 +1500,13 @@ class _Chat extends State<Chat> {
         }
       } else if (e['type'] == 'buzz' && (deAqui() || (!esGrupo && e['from'] == null))) {
         recibirZumbido(e['from_name']);
+      } else if (e['type'] == 'transcripcion_error') {
+        if (transcribiendo.remove(e['id'])) {
+          setState(() {});
+          aviso(context, 'No se pudo pasar a texto. Inténtalo más tarde.');
+        }
       } else if (e['type'] == 'hello' || e['type'] == 'read' || e['type'] == 'message_update') {
+        if (e['type'] == 'hello') transcribiendo.clear(); // tras reconectar se puede volver a pedir
         cargar();
       } else if (e['type'] == 'message' && (esGrupo ? e['message']['group'] == otro : e['message']['group'] == null && e['message']['from'] == otro)) {
         cargar();
@@ -1812,7 +1821,10 @@ class _Chat extends State<Chat> {
     } else if (m['type'] == 'video') {
       adj = miniaturaVideo(f);
     } else if (m['type'] == 'audio' || '${f['name']}'.startsWith('nota_de_voz')) {
-      adj = NotaVoz(f, key: ValueKey('nota-${m['id'] ?? f['url']}'));
+      adj = Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+        NotaVoz(f, key: ValueKey('nota-${m['id'] ?? f['url']}')),
+        textoDeVoz(m),
+      ]);
     } else {
       adj = InkWell(
         onTap: () => abrirArchivo(f),
@@ -1829,6 +1841,38 @@ class _Chat extends State<Chat> {
     }
     if (t.isEmpty) return adj;
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [adj, const SizedBox(height: 4), Text(t, style: estilo)]);
+  }
+
+  final transcribiendo = <int>{};
+
+  // Debajo de cada nota de voz: el texto, o el botón para pedirlo
+  Widget textoDeVoz(Map m) {
+    final int? id = m['id'];
+    if (id == null) return const SizedBox();
+    if (m['transcript'] != null) {
+      return Padding(
+        padding: const EdgeInsets.only(top: 2),
+        child: Text('📝 ${m['transcript']}', style: const TextStyle(fontSize: 13, fontStyle: FontStyle.italic, color: Color(0xFF333333))),
+      );
+    }
+    final espera = transcribiendo.contains(id);
+    return TextButton(
+      onPressed: espera ? null : () => pedirTexto(id),
+      child: Text(espera ? 'Pasando a texto…' : '📝 Pasar a texto'),
+    );
+  }
+
+  Future<void> pedirTexto(int id) async {
+    setState(() => transcribiendo.add(id));
+    try {
+      await api('POST', 'msg/$id/transcribir');
+      await cargar();
+    } catch (e) {
+      if (mounted) {
+        setState(() => transcribiendo.remove(id));
+        aviso(context, e);
+      }
+    }
   }
 
   Widget linea(Map m) {
