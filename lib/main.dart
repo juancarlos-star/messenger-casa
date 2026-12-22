@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dibujo.dart';
+import 'enlaces.dart';
 import 'fuentes.dart';
 import 'guinos.dart';
 import 'invitar.dart';
@@ -1748,9 +1749,17 @@ class _Chat extends State<Chat> {
     final estilo = EstiloTexto.aplicar(TextStyle(fontSize: 16, color: color));
     final f = m['file'];
     final t = '${m['text'] ?? ''}';
+    if (m['poll'] is Map) return encuestaVista(m);
     final gu = f == null ? guinoDeTexto(t) : null;
     if (gu != null) return guinoEnChat(gu);
-    if (f == null) return Text(t, style: estilo);
+    if (f == null) {
+      final url = primerEnlace(t);
+      if (url == null) return Text(t, style: estilo);
+      return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(t, style: estilo),
+        PrevEnlace(url, key: ValueKey('pe-${m['id']}-$url')),
+      ]);
+    }
     Widget adj;
     if (m['type'] == 'image') {
       adj = '${f['name']}'.startsWith('dibujo_') ? DibujoChat(f) : imagen(f);
@@ -1887,6 +1896,7 @@ class _Chat extends State<Chat> {
     final puedeEditar = mio &&
         !borrado &&
         m['file'] == null &&
+        m['poll'] == null &&
         m['type'] == 'text' &&
         DateTime.now().millisecondsSinceEpoch - (m['created_at'] as int) < 24 * 3600 * 1000;
     final accion = await showModalBottomSheet<String>(
@@ -1905,6 +1915,12 @@ class _Chat extends State<Chat> {
               ]),
             ),
           if (!borrado) ListTile(leading: const Icon(Icons.reply), title: const Text('Responder'), onTap: () => Navigator.pop(c, 'responder')),
+          if (!borrado)
+            ListTile(
+              leading: Icon(m['pinned_at'] != null ? Icons.push_pin_outlined : Icons.push_pin),
+              title: Text(m['pinned_at'] != null ? 'Quitar de fijados' : 'Fijar mensaje'),
+              onTap: () => Navigator.pop(c, 'fijar'),
+            ),
           if (t.isNotEmpty) ListTile(leading: const Icon(Icons.copy), title: const Text('Copiar texto'), onTap: () => Navigator.pop(c, 'copiar')),
           if (puedeEditar) ListTile(leading: const Icon(Icons.edit), title: const Text('Editar'), onTap: () => Navigator.pop(c, 'editar')),
           if (mio && !borrado)
@@ -1924,6 +1940,13 @@ class _Chat extends State<Chat> {
         respondiendo = m;
         editando = null;
       });
+    } else if (accion == 'fijar') {
+      try {
+        await api(m['pinned_at'] != null ? 'DELETE' : 'PUT', 'msg/${m['id']}/pin');
+        await cargar();
+      } catch (e) {
+        if (mounted) aviso(context, e);
+      }
     } else if (accion == 'copiar') {
       await Clipboard.setData(ClipboardData(text: t));
       if (mounted) aviso(context, 'Texto copiado.');
@@ -1953,6 +1976,169 @@ class _Chat extends State<Chat> {
       } catch (e) {
         if (mounted) aviso(context, e);
       }
+    }
+  }
+
+  // ---------- Mensajes fijados ----------
+  List<Map> get fijados {
+    final l = mensajes.cast<Map>().where((m) => m['pinned_at'] != null && m['deleted'] != true).toList();
+    l.sort((a, b) => (b['pinned_at'] as int).compareTo(a['pinned_at'] as int));
+    return l;
+  }
+
+  String resumenFijado(Map m) => m['poll'] is Map ? '📊 ${m['poll']['question']}' : resumenMensaje(m);
+
+  Widget bannerFijado() {
+    final l = fijados;
+    return InkWell(
+      onTap: verFijados,
+      child: Container(
+        width: double.infinity,
+        margin: const EdgeInsets.fromLTRB(0, 0, 0, 4),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+        decoration: BoxDecoration(color: const Color(0xFFFFF6CC), border: Border.all(color: const Color(0xFFE2C95A)), borderRadius: BorderRadius.circular(4)),
+        child: Row(children: [
+          const Text('📌 '),
+          Expanded(child: Text(resumenFijado(l.first), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13, color: Colors.black87))),
+          if (l.length > 1) Text('  +${l.length - 1}', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.black54)),
+        ]),
+      ),
+    );
+  }
+
+  Future<void> verFijados() async {
+    final l = fijados;
+    if (l.isEmpty) return;
+    await showDialog<void>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Mensajes fijados'),
+        content: SizedBox(
+          width: double.maxFinite,
+          child: ListView(shrinkWrap: true, children: [
+            for (final m in l)
+              ListTile(
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+                title: Text(resumenFijado(m), maxLines: 3, overflow: TextOverflow.ellipsis),
+                subtitle: Text(m['from'] == yo ? 'Tú' : '${m['from_name'] ?? contacto['display_name']}'),
+                trailing: IconButton(
+                  tooltip: 'Quitar de fijados',
+                  icon: const Icon(Icons.push_pin_outlined),
+                  onPressed: () async {
+                    Navigator.pop(c);
+                    try {
+                      await api('DELETE', 'msg/${m['id']}/pin');
+                      await cargar();
+                    } catch (e) {
+                      if (mounted) aviso(context, e);
+                    }
+                  },
+                ),
+              ),
+          ]),
+        ),
+        actions: [TextButton(onPressed: () => Navigator.pop(c), child: const Text('Cerrar'))],
+      ),
+    );
+  }
+
+  // ---------- Encuestas ----------
+  Widget encuestaVista(Map m) {
+    final p = m['poll'] as Map;
+    final ops = (p['options'] as List).cast<Map>();
+    final total = ops.fold<int>(0, (a, o) => a + (o['votes'] as List).length);
+    return Container(
+      constraints: const BoxConstraints(maxWidth: 340),
+      padding: const EdgeInsets.all(8),
+      decoration: BoxDecoration(color: Colors.white, border: Border.all(color: borde), borderRadius: BorderRadius.circular(6)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('📊 ${p['question']}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.black87)),
+        const SizedBox(height: 6),
+        for (var i = 0; i < ops.length; i++) opcionEncuesta(m, ops[i], i, total),
+        Text(
+          total == 0 ? 'Nadie ha votado todavía' : '$total ${total == 1 ? 'voto' : 'votos'} · toca una opción para votar o quitar tu voto',
+          style: const TextStyle(fontSize: 11, color: Colors.black54),
+        ),
+      ]),
+    );
+  }
+
+  Widget opcionEncuesta(Map m, Map o, int i, int total) {
+    final votos = o['votes'] as List;
+    final mio = votos.contains(yo);
+    final frac = total == 0 ? 0.0 : votos.length / total;
+    return InkWell(
+      onTap: () => votar(m, i),
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 5),
+        decoration: BoxDecoration(border: Border.all(color: mio ? azul : borde, width: mio ? 2 : 1), borderRadius: BorderRadius.circular(5)),
+        child: Stack(children: [
+          Positioned.fill(child: FractionallySizedBox(alignment: Alignment.centerLeft, widthFactor: frac, child: Container(color: celeste))),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+            child: Row(children: [
+              Expanded(child: Text('${o['text']}', style: const TextStyle(fontSize: 14, color: Colors.black87))),
+              Text('${votos.length}', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: azul)),
+            ]),
+          ),
+        ]),
+      ),
+    );
+  }
+
+  Future<void> votar(Map m, int i) async {
+    try {
+      await api('PUT', 'msg/${m['id']}/vote', {'opt': i});
+      await cargar();
+    } catch (e) {
+      if (mounted) aviso(context, e);
+    }
+  }
+
+  Future<void> crearEncuesta() async {
+    final pregunta = TextEditingController();
+    final opciones = [TextEditingController(), TextEditingController()];
+    final envio = await showDialog<String>(
+      context: context,
+      builder: (c) => StatefulBuilder(
+        builder: (c, setD) => AlertDialog(
+          title: const Text('Nueva encuesta'),
+          content: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              TextField(controller: pregunta, maxLength: 120, decoration: const InputDecoration(labelText: 'Pregunta')),
+              for (var i = 0; i < opciones.length; i++)
+                TextField(controller: opciones[i], maxLength: 60, decoration: InputDecoration(labelText: 'Opción ${i + 1}')),
+              if (opciones.length < 6)
+                TextButton.icon(
+                  onPressed: () => setD(() => opciones.add(TextEditingController())),
+                  icon: const Icon(Icons.add),
+                  label: const Text('Añadir opción'),
+                ),
+              const Text('Escribe la pregunta y al menos 2 opciones.', style: TextStyle(fontSize: 11, color: Colors.black54)),
+            ]),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(c), child: const Text('Cancelar')),
+            FilledButton(
+              onPressed: () {
+                final q = pregunta.text.trim().replaceAll('\n', ' ');
+                final o = [for (final x in opciones) x.text.trim().replaceAll('\n', ' ')].where((x) => x.isNotEmpty).toList();
+                if (q.isEmpty || o.length < 2) return;
+                Navigator.pop(c, '📊 $q\n${o.map((x) => '▫️ $x').join('\n')}');
+              },
+              child: const Text('Enviar'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (envio == null || !mounted) return;
+    try {
+      await api('POST', 'messages/$otro', {'text': envio});
+      await cargar();
+    } catch (e) {
+      if (mounted) aviso(context, e);
     }
   }
 
@@ -2012,7 +2198,22 @@ class _Chat extends State<Chat> {
     );
   }
 
-  Widget panelEmojis() => Container(
+  Widget panelEmojis() => Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(8, 0, 8, 4),
+          child: ActionChip(
+            avatar: const Text('📊'),
+            label: const Text('Crear encuesta'),
+            onPressed: () {
+              setState(() => emojis = false);
+              crearEncuesta();
+            },
+          ),
+        ),
+        panelEmojisLista(),
+      ]);
+
+  Widget panelEmojisLista() => Container(
         height: 150,
         margin: const EdgeInsets.fromLTRB(8, 0, 8, 6),
         decoration: BoxDecoration(color: Colors.white, border: Border.all(color: borde), borderRadius: BorderRadius.circular(6)),
@@ -2465,6 +2666,7 @@ class _Chat extends State<Chat> {
                   child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                     if (off && !esGrupo) Container(color: const Color(0xFFFFF8C6), padding: const EdgeInsets.all(4),
                         child: Text('$nombre está desconectado. Verá tus mensajes cuando se conecte.', style: const TextStyle(fontSize: 12))),
+                    if (fijados.isNotEmpty) bannerFijado(),
                     Expanded(child: conversacion(todos)),
                   ]),
                 ),
