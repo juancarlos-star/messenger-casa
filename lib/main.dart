@@ -1908,7 +1908,7 @@ class _Chat extends State<Chat> {
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text.rich(TextSpan(style: const TextStyle(color: Colors.grey, fontSize: 12), children: [
             TextSpan(text: mio ? miNombre : '${m['from_name'] ?? contacto['display_name']}', style: const TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF444444))),
-            TextSpan(text: ' dice:  ($hora)${m['edited_at'] != null && !borrado ? '  (editado)' : ''}${mio && !esGrupo && m['read_at'] != null ? '  ✓ leído' : ''}'),
+            TextSpan(text: ' dice:  ($hora)${m['edited_at'] != null && !borrado ? '  (editado)' : ''}${!mio || esGrupo || borrado || m['id'] == null ? '' : m['read_at'] != null ? '  ✓✓ visto' : '  ✓ enviado'}'),
           ])),
           if (!borrado && m['reply'] is Map) citaVista(m['reply'] as Map),
           Padding(
@@ -2454,6 +2454,52 @@ class _Chat extends State<Chat> {
     }
   }
 
+  // ---------- Menú de opciones del chat ----------
+  Future<void> menuChat() async {
+    final opcion = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      builder: (c) {
+        Widget fila(String valor, IconData icono, String titulo, [String? ayuda]) => ListTile(
+            leading: Icon(icono),
+            title: Text(titulo),
+            subtitle: ayuda == null ? null : Text(ayuda),
+            onTap: () => Navigator.pop(c, valor));
+        return SafeArea(
+          child: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              fila('buscar', Icons.search, 'Buscar en el chat'),
+              fila('fijados', Icons.push_pin, 'Mensajes fijados'),
+              fila('temporales', Icons.timer, 'Mensajes temporales'),
+              fila('ubicacion', Icons.location_on, 'Compartir ubicación'),
+              fila('encuesta', Icons.poll, 'Crear encuesta'),
+              fila('ayuda', Icons.help_outline, 'Responder, reaccionar, editar...', 'Mantén pulsado un mensaje'),
+            ]),
+          ),
+        );
+      },
+    );
+    if (opcion == null || !mounted) return;
+    switch (opcion) {
+      case 'buscar':
+        abrirBusqueda();
+      case 'fijados':
+        if (fijados.isEmpty) {
+          aviso(context, 'No hay mensajes fijados. Mantén pulsado un mensaje y elige Fijar.');
+        } else {
+          verFijados();
+        }
+      case 'temporales':
+        menuTemporales();
+      case 'ubicacion':
+        compartirUbicacion();
+      case 'encuesta':
+        crearEncuesta();
+      case 'ayuda':
+        aviso(context, 'Mantén pulsado un mensaje para responder, reaccionar, fijar, editar o eliminar.');
+    }
+  }
+
   // ---------- Buscar en la conversación ----------
   bool buscando = false, cargandoTodo = false;
   final consulta = TextEditingController();
@@ -2822,7 +2868,7 @@ class _Chat extends State<Chat> {
                     : estado == 'offline'
                     ? Image.asset('assets/imagenes/ch_off.png')
                     : estado == 'available' ? Image.asset('assets/imagenes/ch_conectado.png') : estado == 'away' ? Image.asset('assets/imagenes/ch_ausente.png') : IconoEstado(estado, tam: 54 * s)),
-                arriba(86, 18, 650, 60, Align(
+                arriba(86, 18, 580, 60, Align(
                   alignment: Alignment.centerLeft,
                   // Tocar el nombre abre los mensajes temporales
                   child: GestureDetector(
@@ -2831,6 +2877,13 @@ class _Chat extends State<Chat> {
                     child: Text('${temporal > 0 ? '⏱ ' : ''}${contacto['blocked'] == true ? '$nombre (bloqueado)' : '$nombre ${contacto['status_text'] ?? ''}'}', maxLines: 1, overflow: TextOverflow.ellipsis,
                         style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.black)),
                   ),
+                )),
+                // Botón con todas las opciones del chat
+                arriba(676, 14, 64, 64, IconButton(
+                  padding: EdgeInsets.zero,
+                  tooltip: 'Más opciones',
+                  icon: const Icon(Icons.more_vert, color: Colors.black),
+                  onPressed: menuChat,
                 )),
                 for (var i = 0; i < barra.length; i++) arriba(24 + i * 112, 90, 74, 70, icono(barra[i].$1, barra[i].$2, barra[i].$3)),
                 Positioned(
