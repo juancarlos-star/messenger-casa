@@ -27,6 +27,7 @@ import 'package:http_parser/http_parser.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:mime/mime.dart';
 import 'package:open_filex/open_filex.dart';
+import 'package:permission_handler/permission_handler.dart';
 import 'package:record/record.dart';
 import 'package:speech_to_text/speech_to_text.dart' as stt;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -1805,6 +1806,9 @@ class _Chat extends State<Chat> {
     final f = m['file'];
     final t = '${m['text'] ?? ''}';
     if (m['poll'] is Map) return encuestaVista(m);
+    if (m['location'] is Map) {
+      return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(t, style: estilo), tarjetaUbicacion(m)]);
+    }
     final gu = f == null ? guinoDeTexto(t) : null;
     if (gu != null) return guinoEnChat(gu);
     if (f == null) {
@@ -2288,7 +2292,83 @@ class _Chat extends State<Chat> {
     );
   }
 
+  Future<void> compartirUbicacion() async {
+    final min = await showDialog<int>(
+      context: context,
+      builder: (ctx) => SimpleDialog(title: const Text('Compartir mi ubicación'), children: [
+        for (final o in const [(15, 'Durante 15 minutos'), (60, 'Durante 1 hora'), (480, 'Durante 8 horas')])
+          SimpleDialogOption(onPressed: () => Navigator.pop(ctx, o.$1), child: Text(o.$2)),
+      ]),
+    );
+    if (min == null || !mounted) return;
+    try {
+      if (!(await sinSonido(() => Permission.locationWhenInUse.request())).isGranted) {
+        throw 'Falta el permiso de ubicación (Ajustes > Aplicaciones > Messenger Casa).';
+      }
+      if (!await Permission.location.serviceStatus.isEnabled) throw 'Activa la ubicación del móvil.';
+      final m = await api('POST', 'messages/$otro', {'text': '📍 Ubicación en directo'});
+      await api('POST', 'msg/${m['id']}/ubicacion', {'minutos': min});
+      final ok = await nativo.invokeMethod('ubicacion_iniciar',
+          {'url': 'https://$host/api/msg/${m['id']}/ubicacion', 'token': token, 'minutos': min});
+      if (ok != true) {
+        await api('DELETE', 'msg/${m['id']}/ubicacion');
+        throw 'Android no permitió compartir la ubicación.';
+      }
+      await cargar();
+    } catch (e) {
+      if (mounted) aviso(context, e);
+    }
+  }
+
+  // Debajo del mensaje: ver en el mapa y, si es mío, detener
+  Widget tarjetaUbicacion(Map m) {
+    final Map u = m['location'];
+    final activa = u['hasta'] > DateTime.now().millisecondsSinceEpoch;
+    String hora(int ms) {
+      final d = DateTime.fromMillisecondsSinceEpoch(ms);
+      return '${d.hour}:${d.minute.toString().padLeft(2, '0')}';
+    }
+
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text(!activa
+          ? 'Ubicación terminada'
+          : u['lat'] == null
+              ? 'Buscando ubicación…'
+              : 'Hasta las ${hora(u['hasta'])} · actualizada a las ${hora(u['visto'])}',
+          style: const TextStyle(fontSize: 12, color: Colors.black54)),
+      if (activa && u['lat'] != null)
+        TextButton.icon(
+            icon: const Icon(Icons.map),
+            label: const Text('Ver en el mapa'),
+            onPressed: () => launchUrl(Uri.parse('https://www.google.com/maps/search/?api=1&query=${u['lat']},${u['lon']}'), mode: LaunchMode.externalApplication)),
+      if (activa && m['from'] == yo)
+        TextButton.icon(
+            icon: const Icon(Icons.location_off),
+            label: const Text('Dejar de compartir'),
+            onPressed: () async {
+              await nativo.invokeMethod('ubicacion_parar').catchError((_) => null);
+              try {
+                await api('DELETE', 'msg/${m['id']}/ubicacion');
+                await cargar();
+              } catch (e) {
+                if (mounted) aviso(context, e);
+              }
+            }),
+    ]);
+  }
+
   Widget panelEmojis() => Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(8, 0, 8, 4),
+          child: ActionChip(
+            avatar: const Text('📍'),
+            label: const Text('Compartir ubicación'),
+            onPressed: () {
+              setState(() => emojis = false);
+              compartirUbicacion();
+            },
+          ),
+        ),
         Padding(
           padding: const EdgeInsets.fromLTRB(8, 0, 8, 4),
           child: ActionChip(
