@@ -12,6 +12,7 @@ import 'permisos.dart';
 final nav = GlobalKey<NavigatorState>();
 final candidatos = <Map>[];
 bool enLlamada = false;
+final enPip = ValueNotifier<bool>(false); // la app está en la ventanita flotante
 String ofertaActual = ''; // la oferta que ya está sonando (el servidor puede reenviarla al reconectar)
 
 void senal(String para, Map datos) => canal?.sink.add(jsonEncode({'type': 'signal', 'to': para, 'data': datos}));
@@ -194,11 +195,82 @@ class _Llamada extends State<Llamada> with WidgetsBindingObserver {
   String estado = '';
   Grabacion? grabacion;
   bool ocupadoGrab = false;
+  MediaStream? pantalla; // mientras se comparte la pantalla
+  bool ocupadoPantalla = false, pipPuesto = false;
+
+  void cambioPip() {
+    if (mounted) setState(() {});
+  }
+
+  // La ventanita solo vale con una videollamada conectada y sin compartir pantalla
+  void ponerPip(bool v) {
+    if (v == pipPuesto) return;
+    pipPuesto = v;
+    nativo.invokeMethod('pip_permitir', v).catchError((_) => null);
+  }
+
+  Future<RTCRtpSender?> emisorVideo() async {
+    for (final s in await pc?.getSenders() ?? <RTCRtpSender>[]) {
+      if (s.track?.kind == 'video') return s;
+    }
+    return null;
+  }
+
+  Future<void> compartirPantalla() async {
+    if (ocupadoPantalla || cerrada) return;
+    ocupadoPantalla = true;
+    try {
+      if (pantalla != null) {
+        await dejarDeCompartir();
+      } else {
+        ponerPip(false);
+        // Orden obligatorio en Android: permiso, servicio y captura
+        if (await sinSonido(() => Helper.requestCapturePermission())) {
+          if (await nativo.invokeMethod('pantalla_iniciar') != true) throw 'Android no lo permitió';
+          final nueva = await navigator.mediaDevices.getDisplayMedia({'video': true, 'audio': false});
+          final emisor = await emisorVideo();
+          if (cerrada || emisor == null) {
+            await soltarPantalla(nueva);
+          } else {
+            await emisor.replaceTrack(nueva.getVideoTracks().first);
+            pantalla = nueva;
+            local.srcObject = nueva;
+          }
+        }
+      }
+    } catch (e) {
+      final p = pantalla;
+      pantalla = null;
+      await soltarPantalla(p);
+      if (mounted) aviso(context, 'No se pudo compartir la pantalla: $e');
+    }
+    ocupadoPantalla = false;
+    if (mounted) setState(() {});
+  }
+
+  Future<void> dejarDeCompartir() async {
+    final p = pantalla;
+    pantalla = null;
+    final camara = medios?.getVideoTracks() ?? [];
+    final emisor = await emisorVideo();
+    if (emisor != null && camara.isNotEmpty) await emisor.replaceTrack(camara.first);
+    local.srcObject = medios;
+    await soltarPantalla(p);
+  }
+
+  Future<void> soltarPantalla(MediaStream? p) async {
+    for (final t in p?.getTracks() ?? <MediaStreamTrack>[]) {
+      await t.stop();
+    }
+    await p?.dispose();
+    await nativo.invokeMethod('pantalla_parar').catchError((_) => null);
+  }
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    enPip.addListener(cambioPip);
     if (widget.oferta != null && (finLlamada || vencida())) {
       WidgetsBinding.instance.addPostFrameCallback((_) => colgar(false));
       return;
@@ -375,6 +447,10 @@ class _Llamada extends State<Llamada> with WidgetsBindingObserver {
   }
 
   void soltar() {
+    if (pantalla != null) {
+      soltarPantalla(pantalla);
+      pantalla = null;
+    }
     medios?.getTracks().forEach((t) => t.stop());
     medios?.dispose();
     pc?.close();
@@ -384,6 +460,8 @@ class _Llamada extends State<Llamada> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     cerrada = true;
+    enPip.removeListener(cambioPip);
+    ponerPip(false);
     // Solo la pantalla más reciente reinicia el estado (una vieja que se cierra tarde no debe tocar la llamada nueva)
     if (widget.id == generacion) {
       enLlamada = false;
@@ -407,6 +485,9 @@ class _Llamada extends State<Llamada> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     final entrante = widget.oferta != null && !contestada;
+    ponerPip(widget.video && estado == 'Conectado' && pantalla == null && !ocupadoPantalla);
+    // En la ventanita solo se ve a la otra persona
+    if (enPip.value) return Scaffold(backgroundColor: Colors.black, body: RTCVideoView(remoto));
     return PopScope(
       canPop: false,
       child: Scaffold(
@@ -414,13 +495,13 @@ class _Llamada extends State<Llamada> with WidgetsBindingObserver {
         body: SafeArea(
           child: Stack(children: [
             if (widget.video) Positioned.fill(child: RTCVideoView(remoto)),
-            if (widget.video && medios != null) Positioned(right: 12, top: 12, width: 100, height: 140, child: RTCVideoView(local, mirror: true)),
+            if (widget.video && medios != null) Positioned(right: 12, top: 12, width: 100, height: 140, child: RTCVideoView(local, mirror: pantalla == null)),
             Positioned(left: 16, top: 16, child: Text('${widget.nombre}\n$estado', style: const TextStyle(color: Colors.white, fontSize: 18))),
             Positioned(
               left: 0,
               right: 0,
               bottom: 24,
-              child: Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
+              child: Wrap(alignment: WrapAlignment.spaceEvenly, spacing: 8, runSpacing: 12, children: [
                 if (entrante) boton(Icons.call, Colors.green, contestar),
                 if (!entrante)
                   boton(mudo ? Icons.mic_off : Icons.mic, Colors.blueGrey, () {
@@ -437,6 +518,8 @@ class _Llamada extends State<Llamada> with WidgetsBindingObserver {
                     final v = medios?.getVideoTracks() ?? [];
                     if (v.isNotEmpty) Helper.switchCamera(v.first);
                   }),
+                if (!entrante && widget.video && estado == 'Conectado')
+                  boton(pantalla != null ? Icons.stop_screen_share : Icons.screen_share, pantalla != null ? Colors.orange : Colors.blueGrey, compartirPantalla),
                 if (!entrante && estado == 'Conectado' && puedeGrabar(widget.para))
                   boton(grabacion != null ? Icons.stop : Icons.fiber_manual_record, grabacion != null ? Colors.red.shade900 : Colors.blueGrey, grabar),
                 if (!entrante && estado == 'Conectado') boton(Icons.person_add, Colors.blue, agregar),

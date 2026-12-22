@@ -634,6 +634,7 @@ class _Contactos extends State<Contactos> {
     nativo.setMethodCallHandler((l) async {
       if (l.method == 'abrirChat') abrirPendiente();
       if (l.method == 'botonLlamada') botonLlamada(l.arguments == true);
+      if (l.method == 'pip') enPip.value = l.arguments == true;
     });
     WidgetsBinding.instance.addPostFrameCallback((_) => abrirPendiente());
     SharedPreferences.getInstance().then((p) {
