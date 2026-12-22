@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'album.dart';
 import 'candado.dart';
 import 'casa.dart';
 import 'dibujo.dart';
@@ -906,6 +907,7 @@ class _Contactos extends State<Contactos> {
         onSelected: (v) {
           if (v == 'foto') menuFoto();
           if (v == 'avisos') estadoAvisos();
+          if (v == 'album') Navigator.push(context, MaterialPageRoute(builder: (_) => const Album()));
           if (v == 'casa') Navigator.push(context, MaterialPageRoute(builder: (_) => const Casa()));
           if (v == 'candado') {
             cambiarCandado().then((t) {
@@ -917,6 +919,7 @@ class _Contactos extends State<Contactos> {
         itemBuilder: (_) => const [
           PopupMenuItem(value: 'foto', child: Text('Cambiar mi foto')),
           PopupMenuItem(value: 'avisos', child: Text('Estado de las notificaciones')),
+          PopupMenuItem(value: 'album', child: Text('Álbum familiar')),
           PopupMenuItem(value: 'casa', child: Text('Compra y calendario')),
           PopupMenuItem(value: 'candado', child: Text('Bloqueo con huella o PIN')),
           PopupMenuItem(value: 'salir', child: Text('Cerrar sesión')),
