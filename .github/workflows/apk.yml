@@ -57,6 +57,12 @@ jobs:
           sed -i 's|android:name=".MainActivity"|android:name=".MainActivity"\n            android:supportsPictureInPicture="true"|' $M
           sed -i 's|</application>|    <service android:name=".ServicioPantalla" android:exported="false" android:foregroundServiceType="mediaProjection"/>\n    </application>|' $M
           grep -q 'supportsPictureInPicture' $M && grep -q 'ServicioPantalla' $M
+      - name: Ubicación en directo
+        run: |
+          M=android/app/src/main/AndroidManifest.xml
+          sed -i 's|<application|<uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>\n    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>\n    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION"/>\n    <application|' $M
+          sed -i 's|</application>|    <service android:name=".ServicioUbicacion" android:exported="false" android:foregroundServiceType="location"/>\n    </application>|' $M
+          grep -q 'ServicioUbicacion' $M
       - name: Desactivar lint de release (se rompe con los paquetes nuevos)
         run: |
           F=android/app/build.gradle.kts
@@ -184,6 +190,24 @@ jobs:
                           res.success(true)
                           return@setMethodCallHandler
                       }
+                      if (llamada.method == "ubicacion_iniciar") {
+                          val i = Intent(this@MainActivity, ServicioUbicacion::class.java)
+                              .putExtra("url", llamada.argument<String>("url"))
+                              .putExtra("token", llamada.argument<String>("token"))
+                              .putExtra("minutos", llamada.argument<Int>("minutos") ?: 15)
+                          try {
+                              if (Build.VERSION.SDK_INT >= 26) startForegroundService(i) else startService(i)
+                              res.success(true)
+                          } catch (e: Exception) {
+                              res.success(false)
+                          }
+                          return@setMethodCallHandler
+                      }
+                      if (llamada.method == "ubicacion_parar") {
+                          stopService(Intent(this@MainActivity, ServicioUbicacion::class.java))
+                          res.success(true)
+                          return@setMethodCallHandler
+                      }
                       if (llamada.method == "quitarNotis") {
                           Emergente.quitarNotis(applicationContext)
                           res.success(true)
@@ -279,7 +303,7 @@ jobs:
           M=android/app/src/main/AndroidManifest.xml
           mkdir -p $R/drawable-nodpi $R/values
           cp nativo/emergente_fondo.png nativo/emergente_usuario.png nativo/aviso_color.png nativo/emergente_llamada.jpg $R/drawable-nodpi/
-          cp nativo/Emergente.kt nativo/LlamadaActivity.kt nativo/RespuestaRapida.kt nativo/Candado.kt nativo/Pantalla.kt android/app/src/main/kotlin/xyz/jctecnologia/msn_casa/
+          cp nativo/Emergente.kt nativo/LlamadaActivity.kt nativo/RespuestaRapida.kt nativo/Candado.kt nativo/Pantalla.kt nativo/Ubicacion.kt android/app/src/main/kotlin/xyz/jctecnologia/msn_casa/
           echo '<resources><color name="aviso_verde">#2FA84F</color></resources>' > $R/values/aviso_color.xml
           sed -i 's|<application|<uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>\n    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT"/>\n    <application|' $M
           sed -i 's|</application>|    <receiver android:name=".ReceptorEmergente" android:exported="true" android:permission="com.google.android.c2dm.permission.SEND"><intent-filter android:priority="-10"><action android:name="com.google.android.c2dm.intent.RECEIVE"/></intent-filter></receiver>\n    <receiver android:name=".AccionLlamada" android:exported="false"/>\n    <receiver android:name=".RespuestaRapida" android:exported="false"/>\n    <activity android:name=".LlamadaActivity" android:exported="false" android:theme="@android:style/Theme.Black.NoTitleBar" android:launchMode="singleTask" android:taskAffinity="" android:excludeFromRecents="true" android:showWhenLocked="true" android:turnScreenOn="true"/>\n    <meta-data android:name="com.google.firebase.messaging.default_notification_color" android:resource="@color/aviso_verde"/>\n    </application>|' $M
