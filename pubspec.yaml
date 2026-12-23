@@ -1,7 +1,7 @@
 name: msn_casa
 description: Chat familiar estilo Messenger clasico
 publish_to: none
-version: 0.53.0+54
+version: 0.54.0+55
 environment:
   sdk: '>=3.3.0 <4.0.0'
 dependencies:
