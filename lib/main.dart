@@ -7,6 +7,7 @@ import 'casa.dart';
 import 'dibujo.dart';
 import 'enlaces.dart';
 import 'fuentes.dart';
+import 'gifs.dart';
 import 'guinos.dart';
 import 'invitar.dart';
 import 'juegos.dart';
@@ -1749,12 +1750,34 @@ class _Chat extends State<Chat> {
             Navigator.pop(hoja);
             camara(true);
           }),
+          FilaHoja('ic_fotos_videos', 'GIFs y stickers', () {
+            Navigator.pop(hoja);
+            abrirGifs();
+          }),
           FilaHoja('ic_documento', 'Documento o archivo', () {
             Navigator.pop(hoja);
             adjuntar(FileType.any);
           }, ultima: true),
         ],
       );
+
+  // ---------- GIFs y stickers ----------
+  Future<void> abrirGifs() async {
+    if (grabando || subiendo || enviando) return;
+    actividad();
+    final g = await Navigator.push<Map<String, String>>(context, MaterialPageRoute(builder: (_) => const PantallaGifs()));
+    if (g == null || !mounted) return;
+    setState(() => subiendo = true);
+    try {
+      await subirArchivo('POST', 'messages/$otro', g['path']!, g['name']!,
+          {'text': '', if (respondiendo != null) 'reply_to': '${respondiendo!['id']}'});
+      respondiendo = null;
+      await cargar();
+    } catch (e) {
+      if (mounted) aviso(context, e);
+    }
+    if (mounted) setState(() => subiendo = false);
+  }
 
   Future<void> abrirArchivo(Map f) async {
     aviso(context, 'Abriendo ${f['name']}...');
@@ -1774,8 +1797,8 @@ class _Chat extends State<Chat> {
           child: Image.network(
             'https://$host${f['url']}',
             headers: {'Authorization': 'Bearer $token'},
-            width: 220,
-            cacheWidth: 660,
+            width: '${f['name']}'.startsWith('sticker_') ? 130 : 220,
+            cacheWidth: '${f['name']}'.startsWith('sticker_') ? 390 : 660,
             fit: BoxFit.cover,
             errorBuilder: (_, __, ___) => const Icon(Icons.broken_image, size: 48),
             loadingBuilder: (c, w, p) =>
@@ -2361,6 +2384,17 @@ class _Chat extends State<Chat> {
   }
 
   Widget panelEmojis() => Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(8, 0, 8, 4),
+          child: ActionChip(
+            avatar: const Text('🎞️'),
+            label: const Text('GIFs y stickers'),
+            onPressed: () {
+              setState(() => emojis = false);
+              abrirGifs();
+            },
+          ),
+        ),
         Padding(
           padding: const EdgeInsets.fromLTRB(8, 0, 8, 4),
           child: ActionChip(
