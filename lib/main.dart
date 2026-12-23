@@ -43,7 +43,7 @@ const azul = Color(0xFF1F5FA8);
 const azulOscuro = Color(0xFF1B3F6B);
 const celeste = Color(0xFFD6E9FB);
 const borde = Color(0xFF9FC3E4);
-const maxMb = 100;
+const maxMb = 1000000; // sin límite práctico
 const estados = {'available': 'Disponible', 'busy': 'Ocupado', 'away': 'Ausente', 'invisible': 'Invisible'};
 const fondoAero = BoxDecoration(
     gradient: LinearGradient(
@@ -83,7 +83,7 @@ Future<dynamic> subirArchivo(String metodo, String ruta, String archivo, String 
   req.headers['Authorization'] = 'Bearer $token';
   if (campos != null) req.fields.addAll(campos);
   req.files.add(await http.MultipartFile.fromPath('file', archivo, filename: nombre, contentType: MediaType.parse(tipo)));
-  final res = await http.Response.fromStream(await req.send().timeout(const Duration(minutes: 10)));
+  final res = await http.Response.fromStream(await req.send().timeout(const Duration(hours: 6)));
   dynamic datos;
   try {
     datos = jsonDecode(utf8.decode(res.bodyBytes));
