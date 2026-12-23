@@ -18,11 +18,16 @@ class _PantallaGifs extends State<PantallaGifs> {
   List lista = [];
   bool cargando = true, bajando = false;
   String error = '';
-  int pedido = 0;
+  int pedido = 0, pagina = 0;
+  bool hayMas = true, pidiendoMas = false;
+  final rollo = ScrollController();
 
   @override
   void initState() {
     super.initState();
+    rollo.addListener(() {
+      if (rollo.position.extentAfter < 400) cargarMas();
+    });
     cargar();
   }
 
@@ -30,12 +35,18 @@ class _PantallaGifs extends State<PantallaGifs> {
   void dispose() {
     espera?.cancel();
     buscar.dispose();
+    rollo.dispose();
     super.dispose();
   }
 
   Future<void> cargar() async {
     final n = ++pedido;
+    pagina = 0;
+    hayMas = true;
+    pidiendoMas = false;
+    if (rollo.hasClients) rollo.jumpTo(0);
     setState(() {
+      lista = [];
       cargando = true;
       error = '';
     });
@@ -51,6 +62,27 @@ class _PantallaGifs extends State<PantallaGifs> {
       }
     }
     if (mounted && n == pedido) setState(() => cargando = false);
+  }
+
+  // Al llegar cerca del final, pide otros 30
+  Future<void> cargarMas() async {
+    if (cargando || pidiendoMas || !hayMas || lista.isEmpty) return;
+    final n = pedido;
+    setState(() => pidiendoMas = true);
+    try {
+      final r = await api('GET', 'gifs?tipo=$tipo&q=${Uri.encodeQueryComponent(buscar.text.trim())}&pagina=${pagina + 1}') as List;
+      if (!mounted || n != pedido) return;
+      pagina++;
+      final vistos = {for (final g in lista) g['id']};
+      final nuevos = r.where((g) => !vistos.contains(g['id'])).toList();
+      hayMas = nuevos.isNotEmpty;
+      lista = [...lista, ...nuevos];
+    } catch (e) {
+      if (!mounted || n != pedido) return;
+      hayMas = false;
+      aviso(context, e);
+    }
+    setState(() => pidiendoMas = false);
   }
 
   Future<void> elegir(Map g) async {
@@ -105,11 +137,12 @@ class _PantallaGifs extends State<PantallaGifs> {
                   ),
                 ),
             ]),
-            if (cargando || bajando) const LinearProgressIndicator(),
+            if (cargando || bajando || pidiendoMas) const LinearProgressIndicator(),
             Expanded(
               child: error.isNotEmpty
                   ? Center(child: Padding(padding: const EdgeInsets.all(24), child: Text(error, textAlign: TextAlign.center)))
                   : GridView.count(
+                      controller: rollo,
                       crossAxisCount: 3,
                       padding: const EdgeInsets.all(6),
                       mainAxisSpacing: 6,
