@@ -14,6 +14,7 @@ import 'juegos.dart';
 import 'grabar.dart';
 import 'llamada.dart';
 import 'llamada_grupo.dart';
+import 'menu_plus.dart';
 import 'perdidas.dart';
 import 'hojas.dart';
 import 'permisos.dart';
@@ -902,10 +903,14 @@ class _Contactos extends State<Contactos> {
     }
   }
 
-  Widget menu() => PopupMenuButton<String>(
+  Widget menu() => IconButton(
         padding: EdgeInsets.zero,
-        icon: Icon(Icons.more_vert, color: Colors.white, size: 42 * k),
-        onSelected: (v) {
+        tooltip: 'Más opciones',
+        icon: img('icono_plus.png'),
+        iconSize: 38 * k,
+        onPressed: () async {
+          final v = await abrirMenuPlus(context, menuContactos);
+          if (v == null || !mounted) return;
           if (v == 'foto') menuFoto();
           if (v == 'avisos') estadoAvisos();
           if (v == 'album') Navigator.push(context, MaterialPageRoute(builder: (_) => const Album()));
@@ -917,14 +922,6 @@ class _Contactos extends State<Contactos> {
           }
           if (v == 'salir') salir();
         },
-        itemBuilder: (_) => const [
-          PopupMenuItem(value: 'foto', child: Text('Cambiar mi foto')),
-          PopupMenuItem(value: 'avisos', child: Text('Estado de las notificaciones')),
-          PopupMenuItem(value: 'album', child: Text('Álbum familiar')),
-          PopupMenuItem(value: 'casa', child: Text('Compra y calendario')),
-          PopupMenuItem(value: 'candado', child: Text('Bloqueo con huella o PIN')),
-          PopupMenuItem(value: 'salir', child: Text('Cerrar sesión')),
-        ],
       );
 
   // Marco de la foto; su color cambia según tu estado
@@ -2493,29 +2490,8 @@ class _Chat extends State<Chat> {
 
   // ---------- Menú de opciones del chat ----------
   Future<void> menuChat() async {
-    final opcion = await showModalBottomSheet<String>(
-      context: context,
-      isScrollControlled: true,
-      builder: (c) {
-        Widget fila(String valor, IconData icono, String titulo, [String? ayuda]) => ListTile(
-            leading: Icon(icono),
-            title: Text(titulo),
-            subtitle: ayuda == null ? null : Text(ayuda),
-            onTap: () => Navigator.pop(c, valor));
-        return SafeArea(
-          child: SingleChildScrollView(
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-              fila('buscar', Icons.search, 'Buscar en el chat'),
-              fila('fijados', Icons.push_pin, 'Mensajes fijados'),
-              fila('temporales', Icons.timer, 'Mensajes temporales'),
-              fila('ubicacion', Icons.location_on, 'Compartir ubicación'),
-              fila('encuesta', Icons.poll, 'Crear encuesta'),
-              fila('ayuda', Icons.help_outline, 'Responder, reaccionar, editar...', 'Mantén pulsado un mensaje'),
-            ]),
-          ),
-        );
-      },
-    );
+    FocusScope.of(context).unfocus(); // esconde el teclado para que se vea el menú entero
+    final opcion = await abrirMenuPlus(context, menuOpcionesChat);
     if (opcion == null || !mounted) return;
     switch (opcion) {
       case 'buscar':
@@ -2919,7 +2895,7 @@ class _Chat extends State<Chat> {
                 arriba(676, 14, 64, 64, IconButton(
                   padding: EdgeInsets.zero,
                   tooltip: 'Más opciones',
-                  icon: const Icon(Icons.more_vert, color: Colors.black),
+                  icon: Image.asset('assets/imagenes/icono_plus.png', width: 36 * s, height: 36 * s, filterQuality: FilterQuality.medium),
                   onPressed: menuChat,
                 )),
                 for (var i = 0; i < barra.length; i++) arriba(24 + i * 112, 90, 74, 70, icono(barra[i].$1, barra[i].$2, barra[i].$3)),
