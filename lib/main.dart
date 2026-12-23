@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -1824,8 +1825,8 @@ class _Chat extends State<Chat> {
       );
 
   Widget cuerpo(Map m, bool mio) {
-    final color = mio ? Colors.black : azul;
-    final estilo = EstiloTexto.aplicar(TextStyle(fontSize: 16, color: color));
+    const color = Colors.black;
+    final estilo = EstiloTexto.aplicar(const TextStyle(fontSize: 16)).copyWith(color: color);
     final f = m['file'];
     final t = '${m['text'] ?? ''}';
     if (m['poll'] is Map) return encuestaVista(m);
@@ -1836,9 +1837,14 @@ class _Chat extends State<Chat> {
     if (gu != null) return guinoEnChat(gu);
     if (f == null) {
       final url = primerEnlace(t);
-      if (url == null) return Text(t, style: estilo);
-      return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(t, style: estilo),
+      final globo = Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+        decoration: BoxDecoration(color: mio ? const Color(0xFF48B8FB) : const Color(0xFFE9E9EA), borderRadius: BorderRadius.circular(20)),
+        child: Text(t, style: estilo.copyWith(color: mio ? Colors.white : Colors.black)),
+      );
+      if (url == null) return globo;
+      return Column(crossAxisAlignment: mio ? CrossAxisAlignment.end : CrossAxisAlignment.start, children: [
+        globo,
         PrevEnlace(url, key: ValueKey('pe-${m['id']}-$url')),
       ]);
     }
@@ -1849,7 +1855,7 @@ class _Chat extends State<Chat> {
       adj = miniaturaVideo(f);
     } else if (m['type'] == 'audio' || '${f['name']}'.startsWith('nota_de_voz')) {
       adj = Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-        NotaVoz(f, key: ValueKey('nota-${m['id'] ?? f['url']}')),
+        NotaVoz(f, fecha: m['created_at'] as int?, key: ValueKey('nota-${m['id'] ?? f['url']}')),
         textoDeVoz(m),
       ]);
     } else {
@@ -1923,25 +1929,46 @@ class _Chat extends State<Chat> {
     final borrado = m['deleted'] == true;
     final h = DateTime.fromMillisecondsSinceEpoch(m['created_at']);
     final hora = '${h.day}/${h.month} ${h.hour}:${h.minute.toString().padLeft(2, '0')}';
+    final nom = mio ? miNombre : '${m['from_name'] ?? contacto['display_name']}';
+    final emisor = esGrupo ? miembros.where((x) => x['display_name'] == nom).toList() : <Map>[];
+    final otroU = emisor.isNotEmpty ? emisor.first : contacto;
+    final visto = m['read_at'] != null;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onLongPress: () => opcionesMensaje(m),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text.rich(TextSpan(style: const TextStyle(color: Colors.grey, fontSize: 12), children: [
-            TextSpan(text: mio ? miNombre : '${m['from_name'] ?? contacto['display_name']}', style: const TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF444444))),
-            TextSpan(text: ' dice:  ($hora)${m['edited_at'] != null && !borrado ? '  (editado)' : ''}${!mio || esGrupo || borrado || m['id'] == null ? '' : m['read_at'] != null ? '  ✓✓ visto' : '  ✓ enviado'}'),
-          ])),
-          if (!borrado && m['reply'] is Map) citaVista(m['reply'] as Map),
-          Padding(
-            padding: const EdgeInsets.only(left: 12),
-            child: borrado
-                ? const Text('🚫 Se eliminó este mensaje', style: TextStyle(fontSize: 14, fontStyle: FontStyle.italic, color: Colors.black45))
-                : cuerpo(m, mio),
-          ),
-          if (!borrado) reaccionesVista(m),
-        ]),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        child: LayoutBuilder(builder: (_, c) => Row(
+          mainAxisAlignment: mio ? MainAxisAlignment.end : MainAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            if (!mio) ...[
+              SizedBox(width: 34, height: 34, child: FittedBox(child: Avatar('${otroU['username']}', (otroU['avatar'] ?? 0) as int, 68, '${otroU['status']}'))),
+              const SizedBox(width: 6),
+            ],
+            ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: c.maxWidth * .80),
+              child: Column(crossAxisAlignment: mio ? CrossAxisAlignment.end : CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                if (!mio) Padding(padding: const EdgeInsets.only(left: 12, bottom: 2), child: Text(nom, style: const TextStyle(fontSize: 12, color: Color(0xFF8A8A8E)))),
+                if (!borrado && m['reply'] is Map) citaVista(m['reply'] as Map),
+                borrado
+                    ? const Text('🚫 Se eliminó este mensaje', style: TextStyle(fontSize: 14, fontStyle: FontStyle.italic, color: Colors.black45))
+                    : cuerpo(m, mio),
+                if (!borrado) reaccionesVista(m),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  child: Text.rich(TextSpan(style: const TextStyle(fontSize: 11, color: Color(0xFF8A8A8E)), children: [
+                    TextSpan(text: '$hora${m['edited_at'] != null && !borrado ? ' (editado)' : ''}'),
+                    if (mio && !esGrupo && !borrado && m['id'] != null)
+                      TextSpan(
+                          text: visto ? '  ✓✓ Visto' : '  ✓ Enviado',
+                          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: visto ? const Color(0xFF0E9F3E) : const Color(0xFF5B6B7F))),
+                  ])),
+                ),
+              ]),
+            ),
+          ],
+        )),
       ),
     );
   }
@@ -2639,36 +2666,54 @@ class _Chat extends State<Chat> {
   }
 
   // Barra deslizadora: la lista va invertida (posición 0 = abajo del todo)
-  Widget barraScroll(double s) => LayoutBuilder(builder: (_, c) {
-        final alto = 36 * s * 49 / 15;
-        final libre = c.maxHeight - alto;
-        return AnimatedBuilder(
-          animation: scroll,
-          builder: (_, __) {
-            var f = 0.0;
-            if (scroll.hasClients && scroll.position.hasContentDimensions && scroll.position.maxScrollExtent > 0) {
-              f = (scroll.offset / scroll.position.maxScrollExtent).clamp(0.0, 1.0).toDouble();
-            }
-            return GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onVerticalDragUpdate: (d) {
-                if (!scroll.hasClients || libre <= 0) return;
-                final max = scroll.position.maxScrollExtent;
-                scroll.jumpTo((scroll.offset - d.delta.dy * max / libre).clamp(0.0, max).toDouble());
-              },
-              child: Stack(children: [
-                Positioned(
-                  left: 0,
-                  right: 0,
-                  top: libre * (1 - f),
-                  height: alto,
-                  child: Image.asset('assets/imagenes/barra_scroll.png', fit: BoxFit.fill, filterQuality: FilterQuality.medium),
-                ),
-              ]),
-            );
-          },
-        );
-      });
+  Widget barraScroll(double s) {
+    Widget flecha(IconData i, double d) => GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => desplazar(d),
+        child: SizedBox(height: 22, child: FittedBox(child: Icon(i, color: const Color(0xFF7F93A8)))));
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      flecha(Icons.arrow_drop_up, 200),
+      Expanded(
+        child: Container(
+          decoration: BoxDecoration(color: const Color(0xFFE6EFF6), border: Border.all(color: const Color(0xFFB5C7D6)), borderRadius: BorderRadius.circular(10)),
+          child: LayoutBuilder(builder: (_, c) => AnimatedBuilder(
+                animation: scroll,
+                builder: (_, __) {
+                  var max = 0.0, f = 0.0, alto = c.maxHeight;
+                  if (scroll.hasClients && scroll.position.hasContentDimensions) {
+                    max = scroll.position.maxScrollExtent;
+                    final vista = scroll.position.viewportDimension;
+                    alto = (c.maxHeight * vista / (vista + max)).clamp(math.min(50.0, c.maxHeight), c.maxHeight).toDouble();
+                    if (max > 0) f = (scroll.offset / max).clamp(0.0, 1.0).toDouble();
+                  }
+                  final libre = c.maxHeight - alto;
+                  return GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onVerticalDragUpdate: (d) {
+                      if (libre > 0) scroll.jumpTo((scroll.offset - d.delta.dy * max / libre).clamp(0.0, max).toDouble());
+                    },
+                    child: Stack(children: [
+                      Positioned(
+                        left: 0,
+                        right: 0,
+                        top: libre * (1 - f),
+                        height: alto,
+                        child: const DecoratedBox(
+                          decoration: BoxDecoration(
+                              gradient: LinearGradient(colors: [Color(0xFFF8FBFD), Color(0xFFCBDCEA)]),
+                              border: Border.fromBorderSide(BorderSide(color: Color(0xFF8FA9BF), width: 1.2)),
+                              borderRadius: BorderRadius.all(Radius.circular(10))),
+                        ),
+                      ),
+                    ]),
+                  );
+                },
+              )),
+        ),
+      ),
+      flecha(Icons.arrow_drop_down, -200),
+    ]);
+  }
 
   Widget panelGrabacion() {
     final min = (segundosGrab ~/ 60).toString().padLeft(2, '0');
@@ -2756,59 +2801,30 @@ class _Chat extends State<Chat> {
     );
   }
 
-  // verde = Voz a texto, azul = Enviar. Colores tomados de la imagen de referencia:
-  // arriba casi blanco que va oscureciendo, corte nítido a la mitad y abajo se aclara, con línea blanca interior.
-  Widget boton(bool verde, Widget etiqueta, VoidCallback? alTocar, {bool rojo = false}) {
-    final radio = BorderRadius.circular(12);
-    final colores = verde
-        ? const [Color(0xFFDFF5E0), Color(0xFF9CD99E), Color(0xFF7CC57E), Color(0xFF81CF83), Color(0xFFAADFAB)]
-        : const [Color(0xFFF2F7FB), Color(0xFFC4E3F8), Color(0xFFADD2EF), Color(0xFFABD2F1), Color(0xFFCFE6F4)];
-    return InkWell(
-      borderRadius: radio,
-      onTap: alTocar,
-      child: Container(
-        decoration: BoxDecoration(
-          borderRadius: radio,
-          border: Border.all(color: verde ? const Color(0xFF70A476) : const Color(0xFF87A1B2), width: 1.5),
-          gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: colores, stops: const [0, .47, .5, .55, 1]),
+  Widget botonImg(String img, String ayuda, VoidCallback? alTocar, {bool rojo = false}) => Semantics(
+        button: true,
+        label: ayuda,
+        child: GestureDetector(
+          onTap: alTocar,
+          child: Container(
+            foregroundDecoration: rojo ? BoxDecoration(color: Colors.red.withOpacity(.35), borderRadius: BorderRadius.circular(8)) : null,
+            child: Image.asset('assets/imagenes/$img', fit: BoxFit.contain, filterQuality: FilterQuality.medium),
+          ),
         ),
-        foregroundDecoration: rojo ? BoxDecoration(borderRadius: radio, color: Colors.red.withOpacity(.35)) : null,
-        child: Container(
-          margin: const EdgeInsets.all(1),
-          alignment: Alignment.center,
-          padding: const EdgeInsets.symmetric(horizontal: 6),
-          decoration: BoxDecoration(borderRadius: BorderRadius.circular(10.5), border: Border.all(color: const Color(0x99FFFFFF))),
-          child: FittedBox(fit: BoxFit.scaleDown, child: etiqueta),
-        ),
-      ),
-    );
-  }
-
-  Widget botonVoz() => boton(
-        true,
-        Row(mainAxisSize: MainAxisSize.min, children: [
-          const Icon(Icons.mic, color: Color(0xFF0A3D12), size: 30),
-          const SizedBox(width: 4),
-          Text(dictando ? 'Enviar dictado' : 'Voz a texto', style: const TextStyle(color: Color(0xFF0A3D12), fontWeight: FontWeight.w600, fontSize: 24)),
-        ]),
-        dictar,
-        rojo: dictando,
       );
+
+  Widget botonVoz() => botonImg('chat_voz.png', 'Voz a texto', dictar, rojo: dictando);
 
   Widget botonEnviar() => Opacity(
         opacity: subiendo ? .4 : 1,
-        child: boton(
-          false,
-          const Text('Enviar', style: TextStyle(color: Color(0xFF0A2D58), fontWeight: FontWeight.bold, fontSize: 21)),
-          subiendo
-              ? null
-              : () {
-                  aceptaDictado = false;
-                  dictando = false;
-                  voz.cancel();
-                  enviar();
-                },
-        ),
+        child: botonImg('chat_enviar.png', 'Enviar', subiendo
+            ? null
+            : () {
+                aceptaDictado = false;
+                dictando = false;
+                voz.cancel();
+                enviar();
+              }),
       );
 
   @override
@@ -2876,12 +2892,13 @@ class _Chat extends State<Chat> {
                         gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFF4DBDF0), Color(0xFF72CFEB)])),
                   ),
                 ),
-                arriba(20, 18, 54, 58, esGrupo
-                    ? Image.asset('assets/imagenes/grupo.png')
-                    : estado == 'offline'
-                    ? Image.asset('assets/imagenes/ch_off.png')
-                    : estado == 'available' ? Image.asset('assets/imagenes/ch_conectado.png') : estado == 'away' ? Image.asset('assets/imagenes/ch_ausente.png') : IconoEstado(estado, tam: 54 * s)),
-                arriba(86, 18, 580, 60, Align(
+                // Foto del contacto (o del grupo) arriba a la izquierda, donde iba el muñequito
+                arriba(14, 14, 148, 148, GestureDetector(
+                    onLongPress: esGrupo ? () => opcionesMiembro(primero) : null,
+                    child: FittedBox(child: esGrupo
+                        ? Image.asset('assets/imagenes/grupo.png')
+                        : Avatar('${primero['username']}', (primero['avatar'] ?? 0) as int, 68, '${primero['status']}')))),
+                arriba(176, 18, 490, 60, Align(
                   alignment: Alignment.centerLeft,
                   // Tocar el nombre abre los mensajes temporales
                   child: GestureDetector(
@@ -2898,28 +2915,43 @@ class _Chat extends State<Chat> {
                   icon: Image.asset('assets/imagenes/icono_plus.png', width: 36 * s, height: 36 * s, filterQuality: FilterQuality.medium),
                   onPressed: menuChat,
                 )),
-                for (var i = 0; i < barra.length; i++) arriba(24 + i * 112, 90, 74, 70, icono(barra[i].$1, barra[i].$2, barra[i].$3)),
+                for (var i = 0; i < barra.length; i++) arriba(172 + i * 96, 90, 80, 70, icono(barra[i].$1, barra[i].$2, barra[i].$3)),
+                // Conversación de lado a lado
                 Positioned(
-                  left: 28 * s,
+                  left: 24 * s,
+                  width: 660 * s,
                   top: 190 * s,
-                  width: 512 * s,
-                  bottom: 318 * s,
+                  bottom: 302 * s,
                   child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    if (esGrupo && resto.isNotEmpty)
+                      SizedBox(
+                        height: 56,
+                        child: ListView(scrollDirection: Axis.horizontal, children: [
+                          for (final r in [primero, ...resto])
+                            GestureDetector(
+                              onLongPress: () => opcionesMiembro(r),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: 4),
+                                child: Column(children: [
+                                  SizedBox(width: 40, height: 40, child: FittedBox(child: Avatar('${r['username']}', (r['avatar'] ?? 0) as int, 68, '${r['status']}'))),
+                                  Text('${r['display_name']}', style: const TextStyle(fontSize: 10)),
+                                ]),
+                              ),
+                            ),
+                        ]),
+                      ),
                     if (off && !esGrupo) Container(color: const Color(0xFFFFF8C6), padding: const EdgeInsets.all(4),
                         child: Text('$nombre está desconectado. Verá tus mensajes cuando se conecte.', style: const TextStyle(fontSize: 12))),
                     if (fijados.isNotEmpty) bannerFijado(),
                     Expanded(child: conversacion(todos)),
                   ]),
                 ),
-                Positioned(left: 543 * s, width: 36 * s, top: 232 * s, bottom: 362 * s, child: barraScroll(s)),
-                arriba(542, 188, 40, 44, GestureDetector(behavior: HitTestBehavior.opaque, onTap: () => desplazar(200))),
-                abajo(542, 318, 40, 44, GestureDetector(behavior: HitTestBehavior.opaque, onTap: () => desplazar(-200))),
+                Positioned(left: 694 * s, width: 34 * s, top: 194 * s, bottom: 306 * s, child: barraScroll(s)),
                 Positioned(
-                  left: 28 * s,
-                  width: 552 * s,
-                  bottom: 318 * s,
+                  left: 24 * s,
+                  width: 710 * s,
+                  bottom: 302 * s,
                   child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                    if (escribiendo) Text('$quienEscribe está escribiendo un mensaje...', style: const TextStyle(fontSize: 12, fontStyle: FontStyle.italic, color: Colors.black54)),
                     if (subiendo) const LinearProgressIndicator(),
                     if (respondiendo != null || editando != null) barraCita(),
                     if (pend != null) vistaPrevia(),
@@ -2929,7 +2961,7 @@ class _Chat extends State<Chat> {
                 ),
                 for (var i = 0; i < herramientas.length; i++)
                   abajo(34 + i * 90, 230, 80, 52, icono(herramientas[i].$1, herramientas[i].$2, herramientas[i].$3)),
-                abajo(28, 99, 550, 125, grabando
+                abajo(28, 110, 550, 115, grabando
                     ? FittedBox(fit: BoxFit.scaleDown, child: SizedBox(width: 550 * s, child: panelGrabacion()))
                     : TextField(
                         controller: texto,
@@ -2938,7 +2970,8 @@ class _Chat extends State<Chat> {
                         textAlignVertical: TextAlignVertical.top,
                         style: EstiloTexto.aplicar(const TextStyle(fontSize: 16, color: Colors.black)),
                         decoration: InputDecoration(isDense: true, contentPadding: const EdgeInsets.all(6),
-                            hintText: pend != null ? 'Añade un comentario...' : null, border: campo, enabledBorder: campo, focusedBorder: campo),
+                            hintText: pend != null ? 'Añade un comentario...' : 'Escribe un mensaje aquí...',
+                            hintStyle: const TextStyle(color: Color(0xFF8C97A5), fontSize: 16), border: campo, enabledBorder: campo, focusedBorder: campo),
                         onChanged: (_) {
                           actividad();
                           if (DateTime.now().difference(ultimoAviso).inSeconds < 2) return;
@@ -2946,25 +2979,23 @@ class _Chat extends State<Chat> {
                           canal?.sink.add(jsonEncode({'type': 'typing', 'to': otro}));
                         },
                       )),
-                abajo(594, 198, 150, 93, botonVoz()),
-                abajo(594, 96, 150, 93, botonEnviar()),
-                abajo(530, 40, 54, 52, icono('ch_buscar', 'Buscar', abrirBusqueda)),
-                arriba(590, 188, 146, 146, GestureDetector(
-                    onLongPress: esGrupo ? () => opcionesMiembro(primero) : null,
-                    child: FittedBox(child: Avatar('${primero['username']}', (primero['avatar'] ?? 0) as int, 68, '${primero['status']}')))),
-                abajo(590, 304, 146, 146, FittedBox(child: Avatar(yo, miAvatar, 68, miEstado))),
-                // Fotos del resto del grupo, pegadas a la ventana (debajo de la del contacto)
-                for (var i = 0; i < resto.length && i < ((caja.maxHeight / s) - 450 - 342) ~/ 118; i++)
-                  arriba(590, 342 + i * 118.0, 146, 112, GestureDetector(
-                    onLongPress: () => opcionesMiembro(resto[i]),
-                    child: Column(children: [
-                      SizedBox(
-                          width: 146 * s,
-                          height: 94 * s,
-                          child: FittedBox(child: Avatar('${resto[i]['username']}', (resto[i]['avatar'] ?? 0) as int, 68, '${resto[i]['status']}'))),
-                      Text('${resto[i]['display_name']}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 10, color: Colors.black87)),
-                    ]),
-                  )),
+                // Enviar y Voz a texto, pequeños, debajo de la caja
+                abajo(288, 60, 118, 44, botonEnviar()),
+                abajo(416, 60, 166, 44, botonVoz()),
+                abajo(30, 58, 50, 48, icono('ch_buscar', 'Buscar', abrirBusqueda)),
+                // Tu foto y tu nombre, al lado de la caja
+                abajo(592, 130, 144, 144, FittedBox(child: Avatar(yo, miAvatar, 68, miEstado))),
+                abajo(590, 96, 148, 32, FittedBox(fit: BoxFit.scaleDown, child: Text(miNombre, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFF1B2A3D))))),
+                // Barra inferior: Windows Live | quién está escribiendo
+                abajo(24, 10, 710, 34, Row(children: [
+                  Image.asset('assets/imagenes/winlogo.png', fit: BoxFit.contain, filterQuality: FilterQuality.medium),
+                  SizedBox(width: 14 * s),
+                  Container(width: 1, color: const Color(0xFFA9BCCD)),
+                  Container(width: 1, color: Colors.white),
+                  SizedBox(width: 14 * s),
+                  if (escribiendo)
+                    Expanded(child: Text('$quienEscribe está escribiendo...', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, color: Color(0xFF4A5A6E)))),
+                ])),
                 if (buscando) Positioned(left: 0, right: 0, top: 0, height: 172 * s, child: barraBusqueda()),
                 if (guinoActivo != null)
                   Positioned.fill(child: GuinoVista(guinoActivo!, () => iniciarGuino(_serieGuino), cerrarGuino, key: ValueKey(_serieGuino))),
@@ -2983,12 +3014,14 @@ _NotaVozState? _notaActiva;
 
 class NotaVoz extends StatefulWidget {
   final Map f;
-  const NotaVoz(this.f, {super.key});
+  final int? fecha;
+  const NotaVoz(this.f, {this.fecha, super.key});
   @override
   State<NotaVoz> createState() => _NotaVozState();
 }
 
-class _NotaVozState extends State<NotaVoz> {
+class _NotaVozState extends State<NotaVoz> with SingleTickerProviderStateMixin {
+  late final onda = AnimationController(vsync: this, duration: const Duration(milliseconds: 900));
   AudioPlayer? p;
   final subs = <StreamSubscription>[];
   bool sonando = false, cargando = false;
@@ -3015,7 +3048,43 @@ class _NotaVozState extends State<NotaVoz> {
       cargando = false;
       dur = Duration.zero;
       pos = Duration.zero;
+      onda.stop();
+      preparar();
     }
+  }
+
+  // Descarga la nota y lee su duración, para mostrarla antes de reproducir
+  Future<void> preparar() async {
+    if (p != null || cargando) return;
+    final url = widget.f['url'];
+    setState(() => cargando = true);
+    try {
+      final r = await bajar(widget.f);
+      if (!mounted || url != widget.f['url']) return;
+      final jug = AudioPlayer();
+      p = jug;
+      subs.add(jug.onPlayerStateChanged.listen((e) {
+        if (!mounted) return;
+        setState(() => sonando = e == PlayerState.playing);
+        sonando ? onda.repeat() : onda.stop();
+      }));
+      subs.add(jug.onDurationChanged.listen((d) {
+        if (mounted) setState(() => dur = d);
+      }));
+      subs.add(jug.onPositionChanged.listen((d) {
+        if (mounted) setState(() => pos = d);
+      }));
+      subs.add(jug.onPlayerComplete.listen((_) {
+        if (mounted) setState(() => pos = Duration.zero);
+      }));
+      ruta = r;
+      await jug.setSource(DeviceFileSource(r));
+      final d = await jug.getDuration();
+      if (mounted && d != null) setState(() => dur = d);
+    } catch (_) {
+      // si falla, se reintenta al pulsar reproducir
+    }
+    if (mounted) setState(() => cargando = false);
   }
 
   Future<void> alternar() async {
@@ -3026,27 +3095,8 @@ class _NotaVozState extends State<NotaVoz> {
         return;
       }
       if (_notaActiva != null && _notaActiva != this) _notaActiva!.pausar();
-      if (p == null) {
-        setState(() => cargando = true);
-        final r = await bajar(widget.f);
-        if (!mounted) return;
-        final jug = AudioPlayer();
-        p = jug;
-        subs.add(jug.onPlayerStateChanged.listen((e) {
-          if (mounted) setState(() => sonando = e == PlayerState.playing);
-        }));
-        subs.add(jug.onDurationChanged.listen((d) {
-          if (mounted) setState(() => dur = d);
-        }));
-        subs.add(jug.onPositionChanged.listen((d) {
-          if (mounted) setState(() => pos = d);
-        }));
-        subs.add(jug.onPlayerComplete.listen((_) {
-          if (mounted) setState(() => pos = Duration.zero);
-        }));
-        ruta = r;
-        setState(() => cargando = false);
-      }
+      await preparar();
+      if (p == null || !mounted) return;
       _notaActiva = this;
       if (pos == Duration.zero) {
         await p!.play(DeviceFileSource(ruta!));
@@ -3054,11 +3104,16 @@ class _NotaVozState extends State<NotaVoz> {
         await p!.resume();
       }
     } catch (e) {
-      if (mounted) {
-        setState(() => cargando = false);
-        aviso(context, e);
-      }
+      if (mounted) aviso(context, e);
     }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) preparar();
+    });
   }
 
   @override
@@ -3068,45 +3123,129 @@ class _NotaVozState extends State<NotaVoz> {
     }
     if (_notaActiva == this) _notaActiva = null;
     p?.dispose();
+    onda.dispose();
     super.dispose();
   }
 
-  String mmss(Duration d) => '${d.inMinutes}:${(d.inSeconds % 60).toString().padLeft(2, '0')}';
+  String mmss(Duration d) => '${d.inMinutes.toString().padLeft(2, '0')}:${(d.inSeconds % 60).toString().padLeft(2, '0')}';
 
   @override
   Widget build(BuildContext context) {
     final total = dur.inMilliseconds;
     final actual = pos.inMilliseconds.clamp(0, total > 0 ? total : 1).toDouble();
+    final d = DateTime.fromMillisecondsSinceEpoch(widget.fecha ?? DateTime.now().millisecondsSinceEpoch);
+    String dos(int n) => n.toString().padLeft(2, '0');
+    const enlace = Color(0xFF1F5F9C);
     return Container(
-      width: 210,
-      padding: const EdgeInsets.fromLTRB(2, 2, 10, 2),
-      decoration: BoxDecoration(color: celeste, borderRadius: BorderRadius.circular(8)),
+      width: 300,
+      padding: const EdgeInsets.all(8),
+      decoration: BoxDecoration(
+          gradient: const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFFF6FAFD), Color(0xFFDDECF6)]),
+          border: Border.all(color: const Color(0xFFAFC6D8), width: 1.5),
+          borderRadius: BorderRadius.circular(10)),
       child: Row(children: [
-        cargando
-            ? const SizedBox(width: 40, height: 40, child: Padding(padding: EdgeInsets.all(10), child: CircularProgressIndicator(strokeWidth: 2)))
-            : IconButton(
-                visualDensity: VisualDensity.compact,
-                icon: Icon(sonando ? Icons.pause_circle_filled : Icons.play_circle_filled, color: azul, size: 32),
-                onPressed: alternar),
+        Image.asset('assets/imagenes/repro_micro.png', width: 50),
+        const SizedBox(width: 8),
         Expanded(
-          child: SliderTheme(
-            data: SliderTheme.of(context).copyWith(
-                trackHeight: 3,
-                thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6),
-                overlayShape: const RoundSliderOverlayShape(overlayRadius: 12)),
-            child: Slider(
-              min: 0,
-              max: total > 0 ? total.toDouble() : 1,
-              value: actual,
-              onChanged: (total > 0 && p != null) ? (v) => p!.seek(Duration(milliseconds: v.toInt())) : null,
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+            FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text.rich(TextSpan(style: const TextStyle(fontSize: 13, color: Colors.black), children: [
+                  TextSpan(text: 'Nota de voz_${dos(d.day)}-${dos(d.month)}-${d.year}', style: const TextStyle(fontWeight: FontWeight.bold)),
+                  if (total > 0) TextSpan(text: ' (${mmss(dur)})'),
+                ]))),
+            Row(children: [
+              GestureDetector(
+                onTap: alternar,
+                child: cargando
+                    ? const SizedBox(width: 26, height: 26, child: Padding(padding: EdgeInsets.all(5), child: CircularProgressIndicator(strokeWidth: 2)))
+                    : Icon(sonando ? Icons.pause : Icons.play_arrow, color: const Color(0xFF55718C), size: 26),
+              ),
+              Expanded(
+                child: SizedBox(
+                  height: 28,
+                  child: LayoutBuilder(builder: (_, c) {
+                    const ancho = 30.0;
+                    final libre = c.maxWidth - ancho;
+                    final f = total > 0 ? actual / total : 0.0;
+                    void ir(double x) {
+                      if (total > 0 && p != null && libre > 0) {
+                        final v = ((x - ancho / 2) / libre).clamp(0.0, 1.0);
+                        p!.seek(Duration(milliseconds: (v * total).toInt()));
+                      }
+                    }
+
+                    Widget pista(double w, Color col) => Positioned(
+                        left: 0, top: 10, height: 8, width: w,
+                        child: DecoratedBox(decoration: BoxDecoration(color: col, borderRadius: BorderRadius.circular(4), border: Border.all(color: const Color(0xFFA5BACB)))));
+                    return GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTapDown: (e) => ir(e.localPosition.dx),
+                      onHorizontalDragUpdate: (e) => ir(e.localPosition.dx),
+                      child: Stack(children: [
+                        pista(c.maxWidth, const Color(0xFFD3E0EA)),
+                        pista(f * libre + ancho / 2, const Color(0xFF4A8EC6)),
+                        Positioned(left: f * libre, top: 0, bottom: 0, width: ancho, child: Image.asset('assets/imagenes/boton_repro.png')),
+                      ]),
+                    );
+                  }),
+                ),
+              ),
+            ]),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                Text('${mmss(pos)} / ${mmss(dur)}', style: const TextStyle(fontSize: 12, color: Colors.black)),
+                const SizedBox(width: 10),
+                Text(tam(widget.f['size'] ?? 0), style: const TextStyle(fontSize: 12, color: Color(0xFF6B7075))),
+              ]),
             ),
-          ),
+            const SizedBox(height: 3),
+            Row(children: [
+              GestureDetector(onTap: alternar, child: Text(sonando ? 'Pausar' : 'Reproducir', style: const TextStyle(fontSize: 12, color: enlace))),
+              Container(width: 1, height: 16, margin: const EdgeInsets.symmetric(horizontal: 6), color: const Color(0xFF333333)),
+              Expanded(
+                child: SizedBox(
+                  height: 22,
+                  child: CustomPaint(painter: _Onda(onda, total > 0 ? actual / total : 0, '${widget.f['url']}'.hashCode, sonando)),
+                ),
+              ),
+            ]),
+          ]),
         ),
-        Text(total > 0 ? mmss((sonando || pos > Duration.zero) ? pos : dur) : tam(widget.f['size']),
-            style: const TextStyle(fontSize: 12, color: Colors.black54)),
       ]),
     );
   }
+}
+
+// Barras azules de la onda: se mueven mientras suena y se oscurece lo ya escuchado
+class _Onda extends CustomPainter {
+  final Animation<double> a;
+  final double avance;
+  final int semilla;
+  final bool viva;
+  _Onda(this.a, this.avance, this.semilla, this.viva) : super(repaint: a);
+
+  @override
+  void paint(Canvas c, Size t) {
+    final azar = math.Random(semilla);
+    final n = (t.width / 4).floor();
+    for (var i = 0; i < n; i++) {
+      var h = .2 + azar.nextDouble() * .8;
+      if (viva) h *= .55 + .45 * math.sin(a.value * 2 * math.pi + i * .9).abs();
+      final x = i * 4.0 + 2;
+      c.drawLine(
+          Offset(x, t.height / 2 * (1 - h)),
+          Offset(x, t.height / 2 * (1 + h)),
+          Paint()
+            ..color = i / n <= avance ? const Color(0xFF1565C0) : const Color(0xFF7FB6E6)
+            ..strokeWidth = 2.2
+            ..strokeCap = StrokeCap.round);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_Onda o) => true;
 }
 
 // ---------- Visores ----------
@@ -3114,17 +3253,47 @@ class Visor extends StatelessWidget {
   final Map f;
   const Visor(this.f, {super.key});
   @override
-  Widget build(BuildContext context) => Scaffold(
-        backgroundColor: Colors.black,
-        appBar: AppBar(backgroundColor: Colors.black, foregroundColor: Colors.white, title: Text('${f['name']}', style: const TextStyle(fontSize: 14))),
-        body: InteractiveViewer(
-          maxScale: 6,
-          child: Image.network('https://$host${f['url']}',
-              headers: {'Authorization': 'Bearer $token'},
-              fit: BoxFit.contain,
-              errorBuilder: (_, __, ___) => const Icon(Icons.broken_image, color: Colors.white, size: 64)),
-        ),
-      );
+  Widget build(BuildContext context) {
+    final dibujo = '${f['name']}'.startsWith('dibujo_');
+    return Scaffold(
+      backgroundColor: dibujo ? Colors.white : Colors.black,
+      body: SafeArea(
+        child: Stack(children: [
+          Positioned.fill(
+            child: InteractiveViewer(
+              maxScale: 6,
+              child: SizedBox.expand(
+                child: Image.network('https://$host${f['url']}',
+                    headers: {'Authorization': 'Bearer $token'},
+                    fit: BoxFit.contain,
+                    errorBuilder: (_, __, ___) => const Icon(Icons.broken_image, color: Colors.grey, size: 64)),
+              ),
+            ),
+          ),
+          Positioned(
+            top: 8,
+            right: 8,
+            child: Semantics(
+              button: true,
+              label: 'Cerrar',
+              child: GestureDetector(
+                onTap: () => Navigator.pop(context),
+                child: Container(
+                  width: 46,
+                  height: 34,
+                  decoration: BoxDecoration(
+                      gradient: const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFFE8968A), Color(0xFFC93A24), Color(0xFFB0270F)], stops: [0, .5, 1]),
+                      border: Border.all(color: Colors.white, width: 1.5),
+                      borderRadius: BorderRadius.circular(5)),
+                  child: const Icon(Icons.close, color: Colors.white, size: 26),
+                ),
+              ),
+            ),
+          ),
+        ]),
+      ),
+    );
+  }
 }
 
 // 75 segundos -> 1:15 ; 3725 segundos -> 1:02:05

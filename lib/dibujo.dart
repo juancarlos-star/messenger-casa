@@ -493,16 +493,14 @@ class DibujoChat extends StatefulWidget {
 }
 
 class _DibujoChat extends State<DibujoChat> {
-  bool grande = false;
-
   @override
   Widget build(BuildContext context) => LayoutBuilder(builder: (ctx, cons) {
         final maxAncho = cons.maxWidth.isFinite ? cons.maxWidth : 240.0;
-        final ancho = grande ? maxAncho : math.min(150.0, maxAncho);
+        final ancho = math.min(180.0, maxAncho);
         return Align(
           alignment: Alignment.centerLeft,
           child: GestureDetector(
-            onTap: () => setState(() => grande = !grande),
+            onTap: () => Navigator.push(ctx, MaterialPageRoute(builder: (_) => Visor(widget.f))),
             child: AnimatedSize(
               duration: const Duration(milliseconds: 200),
               alignment: Alignment.topLeft,
