@@ -397,7 +397,7 @@ class _Llamada extends State<Llamada> with WidgetsBindingObserver {
         grabacion = null;
         await g.parar();
       } else {
-        final nueva = grabacion = Grabacion();
+        final nueva = grabacion = Grabacion()..con = widget.nombre;
         final mias = medios?.getVideoTracks() ?? [];
         final suyas = remoto.srcObject?.getVideoTracks() ?? [];
         await nueva.empezar(mias.isEmpty ? null : mias.first, suyas.isEmpty ? null : suyas.first, widget.video);

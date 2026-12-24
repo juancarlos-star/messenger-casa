@@ -239,7 +239,9 @@ class _LlamadaGrupo extends State<LlamadaGrupo> {
         if (!quiereGrabar || cerrada) return;
         final suyas = [for (final p in pares.values) ...?p.vista.srcObject?.getVideoTracks()];
         final mias = medios?.getVideoTracks() ?? [];
-        final g = grabacion = GrabacionGrupo();
+        final g = grabacion = GrabacionGrupo()
+          ..con = widget.titulo
+          ..participantes = [for (final p in pares.values) p.nombre];
         await g.empezar(mias.isEmpty ? null : mias.first, suyas, video);
       }).catchError((e) async {
         await pararGrabacion();

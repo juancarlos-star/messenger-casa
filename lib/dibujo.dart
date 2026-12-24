@@ -28,22 +28,38 @@ void _pintarTrazos(Canvas c, List<_Trazo> trazos) {
     final linea = Paint()
       ..color = t.color
       ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round
       ..style = PaintingStyle.stroke
       ..isAntiAlias = true
       ..maskFilter = suave;
-    for (var i = 1; i < pts.length; i++) {
-      linea.strokeWidth = (t.anchos[i - 1] + t.anchos[i]) / 2;
-      c.drawLine(pts[i - 1], pts[i], linea);
+    double grosorDe(int i) => ((t.anchos[i - 1] + t.anchos[i]) * 2).roundToDouble() / 4;
+    var i = 1;
+    while (i < pts.length) {
+      final g = grosorDe(i);
+      final camino = Path()..moveTo(pts[i - 1].dx, pts[i - 1].dy);
+      while (i < pts.length && grosorDe(i) == g) {
+        camino.lineTo(pts[i].dx, pts[i].dy);
+        i++;
+      }
+      c.drawPath(camino, linea..strokeWidth = g);
     }
   }
 }
 
+// Lo ya dibujado se guarda como una imagen; en cada movimiento solo se pinta el trazo que se está haciendo
 class _Pintor extends CustomPainter {
-  final List<_Trazo> trazos;
-  _Pintor(this.trazos);
+  final _PantallaDibujo d;
+  _Pintor(this.d) : super(repaint: d.tic);
 
   @override
-  void paint(Canvas c, Size s) => _pintarTrazos(c, trazos);
+  void paint(Canvas c, Size s) {
+    final base = d.base;
+    if (base != null) {
+      c.drawImageRect(base, Rect.fromLTWH(0, 0, base.width.toDouble(), base.height.toDouble()),
+          Rect.fromLTWH(0, 0, base.width / d.dpr, base.height / d.dpr), Paint()..filterQuality = FilterQuality.low);
+    }
+    _pintarTrazos(c, d.trazos.sublist(math.min(d.horneados, d.trazos.length)));
+  }
 
   @override
   bool shouldRepaint(covariant _Pintor old) => true;
@@ -77,6 +93,61 @@ class _PantallaDibujo extends State<PantallaDibujo> {
   Size lienzo = Size.zero;
   int? puntero;
 
+  // Redibujado rápido e historial para deshacer / rehacer
+  final tic = ValueNotifier<int>(0);
+  ui.Image? base;
+  int horneados = 0;
+  double dpr = 1;
+  final antes = <List<_Trazo>>[], despues = <List<_Trazo>>[];
+
+  void _guardarPaso() {
+    antes.add(List.of(trazos));
+    if (antes.length > 60) antes.removeAt(0);
+    despues.clear();
+  }
+
+  // Pasa a la imagen los trazos que aún no están en ella
+  void _hornear() {
+    if (lienzo.isEmpty || horneados >= trazos.length) return;
+    final grabadora = ui.PictureRecorder();
+    final c = Canvas(grabadora);
+    final viejo = base;
+    if (viejo != null) c.drawImage(viejo, Offset.zero, Paint());
+    c.scale(dpr);
+    _pintarTrazos(c, trazos.sublist(horneados));
+    final dibujo = grabadora.endRecording();
+    base = dibujo.toImageSync((lienzo.width * dpr).ceil(), (lienzo.height * dpr).ceil());
+    dibujo.dispose();
+    viejo?.dispose();
+    horneados = trazos.length;
+  }
+
+  void _rehornear() {
+    base?.dispose();
+    base = null;
+    horneados = 0;
+    _hornear();
+    tic.value++;
+  }
+
+  void _volver(List<List<_Trazo>> de, List<List<_Trazo>> a) {
+    if (puntero != null || de.isEmpty) return;
+    setState(() {
+      a.add(List.of(trazos));
+      trazos
+        ..clear()
+        ..addAll(de.removeLast());
+      _rehornear();
+    });
+  }
+
+  @override
+  void dispose() {
+    base?.dispose();
+    tic.dispose();
+    super.dispose();
+  }
+
   // ---------- Dibujo ----------
   double get _base => math.max(1.0, grosor * (pincel ? 2.2 : 1.0));
 
@@ -97,6 +168,7 @@ class _PantallaDibujo extends State<PantallaDibujo> {
     if (puntero != null) return;
     puntero = e.pointer;
     final w = goma ? 18.0 : (variable ? math.max(_base, 4.0) : _base);
+    _guardarPaso();
     setState(() => trazos.add(_Trazo([e.localPosition], [w], goma ? Colors.white : color, pincel && !goma)));
   }
 
@@ -105,14 +177,16 @@ class _PantallaDibujo extends State<PantallaDibujo> {
     final t = trazos.last;
     final ult = t.puntos.last;
     if ((e.localPosition - ult).distance < 1.2) return;
-    setState(() {
-      t.anchos.add(_ancho(ult, e.localPosition, t.anchos.last));
-      t.puntos.add(e.localPosition);
-    });
+    t.anchos.add(_ancho(ult, e.localPosition, t.anchos.last));
+    t.puntos.add(e.localPosition);
+    tic.value++; // solo se repinta el lienzo, no toda la ventana
   }
 
   void arriba(PointerEvent e) {
-    if (e.pointer == puntero) puntero = null;
+    if (e.pointer != puntero) return;
+    puntero = null;
+    _hornear();
+    tic.value++;
   }
 
   Future<void> limpiarTodo() async {
@@ -127,7 +201,13 @@ class _PantallaDibujo extends State<PantallaDibujo> {
         ],
       ),
     );
-    if (si == true && mounted) setState(() => trazos.clear());
+    if (si == true && mounted) {
+      _guardarPaso();
+      setState(() {
+        trazos.clear();
+        _rehornear();
+      });
+    }
   }
 
   Future<void> enviar() async {
@@ -221,6 +301,25 @@ class _PantallaDibujo extends State<PantallaDibujo> {
         ),
       );
 
+  Widget flecha(IconData i, String ayuda, VoidCallback? f) => Tooltip(
+        message: ayuda,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: f,
+          child: Container(
+            width: 48,
+            height: 34,
+            margin: const EdgeInsets.only(bottom: 2),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(6),
+              border: Border.all(color: const Color(0xFF9FB5C5)),
+              gradient: const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFFFAFCFD), Color(0xFFDDE5EB)]),
+            ),
+            child: Icon(i, size: 24, color: f == null ? const Color(0xFFB5C2CC) : _tinta),
+          ),
+        ),
+      );
+
   Widget cabecera() => Container(
         decoration: const BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFF86CFF0), Color(0xFFBBE3F5), Color(0xFFEAF5FB)])),
         child: Column(children: [
@@ -243,6 +342,11 @@ class _PantallaDibujo extends State<PantallaDibujo> {
             padding: const EdgeInsets.only(right: 14),
             decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: _lineaAzul))),
             child: Row(mainAxisAlignment: MainAxisAlignment.end, crossAxisAlignment: CrossAxisAlignment.end, children: [
+              const SizedBox(width: 12),
+              flecha(Icons.undo, 'Deshacer', antes.isEmpty ? null : () => _volver(antes, despues)),
+              const SizedBox(width: 8),
+              flecha(Icons.redo, 'Rehacer', despues.isEmpty ? null : () => _volver(despues, antes)),
+              const Spacer(),
               pestana('tab_pluma', !pincel, () => setState(() {
                     pincel = false;
                     goma = false;
@@ -386,14 +490,22 @@ class _PantallaDibujo extends State<PantallaDibujo> {
         child: ClipRRect(
           borderRadius: BorderRadius.circular(7),
           child: LayoutBuilder(builder: (ctx, cons) {
-            lienzo = Size(cons.maxWidth, cons.maxHeight);
+            final nuevo = Size(cons.maxWidth, cons.maxHeight);
+            dpr = MediaQuery.devicePixelRatioOf(ctx);
+            if (nuevo != lienzo) {
+              lienzo = nuevo;
+              base?.dispose();
+              base = null;
+              horneados = 0;
+              _hornear();
+            }
             return Listener(
               behavior: HitTestBehavior.opaque,
               onPointerDown: abajo,
               onPointerMove: mover,
               onPointerUp: arriba,
               onPointerCancel: arriba,
-              child: CustomPaint(painter: _Pintor(trazos), size: Size.infinite),
+              child: RepaintBoundary(child: CustomPaint(painter: _Pintor(this), size: Size.infinite)),
             );
           }),
         ),

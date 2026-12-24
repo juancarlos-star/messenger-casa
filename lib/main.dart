@@ -1,3 +1,4 @@
+import 'dart:typed_data';
 import 'dart:math' as math;
 import 'dart:async';
 import 'dart:convert';
@@ -13,6 +14,7 @@ import 'guinos.dart';
 import 'invitar.dart';
 import 'juegos.dart';
 import 'grabar.dart';
+import 'biblioteca.dart';
 import 'llamada.dart';
 import 'llamada_grupo.dart';
 import 'menu_plus.dart';
@@ -791,7 +793,7 @@ class _Contactos extends State<Contactos> {
   }
   int get sinLeer => [...lista, ...conversaciones].fold<int>(0, (a, c) => a + ((c['unread'] ?? 0) as int));
 
-  int nVoz = 0, nVideo = 0;
+  int nGrab = 0;
   List perdidas = [];
 
   Future<void> cargarPerdidas() async {
@@ -824,23 +826,24 @@ class _Contactos extends State<Contactos> {
     if (yo.toLowerCase() != 'juan') return;
     try {
       final t = await api('GET', 'grabaciones') as List;
-      if (!mounted) return;
-      setState(() {
-        nVoz = t.where((n) => '$n'.contains('-voz')).length;
-        nVideo = t.where((n) => '$n'.contains('-video')).length;
-      });
+      if (mounted) setState(() => nGrab = t.length);
     } catch (_) {}
   }
 
-  Widget carpeta(String img_, int n, bool video) => InkWell(
-        onTap: () {
-          abrirGrabaciones(context, video);
-        },
-        child: Row(children: [
-          Image.asset('assets/imagenes/$img_.png', width: 52 * k, height: 52 * k),
-          SizedBox(width: 4 * k),
-          Text('($n)', style: TextStyle(fontSize: 26 * k, color: const Color(0xFF0B2A47))),
-        ]),
+  // Biblioteca de grabaciones: llamadas, videollamadas y notas
+  Widget iconoBiblioteca() => Tooltip(
+        message: 'Biblioteca de grabaciones',
+        child: InkWell(
+          onTap: () async {
+            await abrirBiblioteca(context);
+            contarGrabaciones();
+          },
+          child: Row(children: [
+            Image.asset('assets/imagenes/icobiblio.png', width: 56 * k, height: 56 * k, filterQuality: FilterQuality.medium),
+            SizedBox(width: 4 * k),
+            Text('($nGrab)', style: TextStyle(fontSize: 26 * k, color: const Color(0xFF0B2A47))),
+          ]),
+        ),
       );
 
   // Al tocar la ventana emergente: abre ese chat; "atrás" vuelve a contactos
@@ -1136,13 +1139,10 @@ class _Contactos extends State<Contactos> {
                               style: TextStyle(fontSize: 28 * k, color: const Color(0xFF0B2A47), fontWeight: sinLeer > 0 ? FontWeight.bold : FontWeight.normal)),
                         ]),
                       )),
-                      // Carpetas de grabaciones (solo en tu cuenta)
-                      if (yo.toLowerCase() == 'juan') ...[
-                        en(150, 241, 108, 52, carpeta('carpeta_sonido', nVoz, false)),
-                        en(268, 241, 108, 52, carpeta('carpeta_video', nVideo, true)),
-                      ],
+                      // Biblioteca de grabaciones (solo en tu cuenta)
+                      if (yo.toLowerCase() == 'juan') en(150, 239, 122, 56, iconoBiblioteca()),
                       // Llamadas perdidas (con el número de las nuevas)
-                      en(yo.toLowerCase() == 'juan' ? 386 : 150, 241, 130, 52, iconoPerdidas()),
+                      en(yo.toLowerCase() == 'juan' ? 286 : 150, 241, 130, 52, iconoPerdidas()),
                       en(92, 323, 524, 53, TextField(
                         onChanged: (v) => setState(() => filtro = v),
                         textAlignVertical: TextAlignVertical.center,
@@ -1379,8 +1379,11 @@ class _Chat extends State<Chat> {
       return;
     }
     actividad();
+    FocusManager.instance.primaryFocus?.unfocus(); // que no salte el teclado al cerrar la ventana
     final g = await showDialog<Guino>(context: context, builder: (_) => const SelectorGuinos());
-    if (g == null || !mounted) return;
+    if (!mounted) return;
+    FocusManager.instance.primaryFocus?.unfocus();
+    if (g == null) return;
     if (DateTime.now().difference(ultimoGuino).inSeconds < 3) {
       aviso(context, 'Espera unos segundos para enviar otro guiño.');
       return;
@@ -1838,8 +1841,8 @@ class _Chat extends State<Chat> {
     if (f == null) {
       final url = primerEnlace(t);
       final globo = Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-        decoration: BoxDecoration(color: mio ? const Color(0xFF48B8FB) : const Color(0xFFE9E9EA), borderRadius: BorderRadius.circular(20)),
+        padding: EdgeInsets.fromLTRB(mio ? 14 : 14 + _Globo.rabo, 9, mio ? 14 + _Globo.rabo : 14, 9),
+        decoration: ShapeDecoration(color: mio ? const Color(0xFF48B8FB) : const Color(0xFFE9E9EA), shape: _Globo(mio)),
         child: Text(t, style: estilo.copyWith(color: mio ? Colors.white : Colors.black)),
       );
       if (url == null) return globo;
@@ -1959,10 +1962,16 @@ class _Chat extends State<Chat> {
                   padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                   child: Text.rich(TextSpan(style: const TextStyle(fontSize: 11, color: Color(0xFF8A8A8E)), children: [
                     TextSpan(text: '$hora${m['edited_at'] != null && !borrado ? ' (editado)' : ''}'),
-                    if (mio && !esGrupo && !borrado && m['id'] != null)
+                    if (mio && !esGrupo && !borrado && m['id'] != null) ...[
+                      const TextSpan(text: '  '),
+                      // Palomillas juntas, como en WhatsApp
+                      WidgetSpan(
+                          alignment: PlaceholderAlignment.middle,
+                          child: Icon(visto ? Icons.done_all : Icons.done, size: 16, color: visto ? const Color(0xFF0E9F3E) : const Color(0xFF5B6B7F))),
                       TextSpan(
-                          text: visto ? '  ✓✓ Visto' : '  ✓ Enviado',
+                          text: visto ? ' Visto' : ' Enviado',
                           style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: visto ? const Color(0xFF0E9F3E) : const Color(0xFF5B6B7F))),
+                    ],
                   ])),
                 ),
               ]),
@@ -2484,6 +2493,21 @@ class _Chat extends State<Chat> {
 
   double get _alto => MediaQuery.of(context).size.height;
 
+  // Punto de color + estado (Disponible, Ocupado...) + mensaje personal
+  Widget estadoPerfil(String estado) {
+    final conectados = miembros.where((x) => x['status'] != 'offline').length;
+    final txt = esGrupo ? '$conectados de ${miembros.length} conectados' : (estado == 'offline' ? 'No conectado' : (estados[estado] ?? 'Disponible'));
+    final msg = esGrupo ? '' : '${contacto['status_text'] ?? ''}'.trim();
+    return Row(mainAxisSize: MainAxisSize.min, children: [
+      Icon(Icons.circle, size: 9, color: colorEstado(esGrupo ? (conectados > 0 ? 'available' : 'offline') : estado)),
+      const SizedBox(width: 4),
+      Flexible(
+        child: Text(msg.isEmpty ? txt : '$txt · $msg', maxLines: 1, overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 12, height: 1.2, color: Color(0xFF33475C))),
+      ),
+    ]);
+  }
+
   void pronto() => aviso(context, 'Esta función estará activa en una próxima versión.');
 
   Widget icono(String img, String ayuda, VoidCallback accion) => Tooltip(
@@ -2898,16 +2922,28 @@ class _Chat extends State<Chat> {
                     child: FittedBox(child: esGrupo
                         ? Image.asset('assets/imagenes/grupo.png')
                         : Avatar('${primero['username']}', (primero['avatar'] ?? 0) as int, 68, '${primero['status']}')))),
-                arriba(176, 18, 490, 60, Align(
-                  alignment: Alignment.centerLeft,
-                  // Tocar el nombre abre los mensajes temporales
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: menuTemporales,
-                    child: Text('${temporal > 0 ? '⏱ ' : ''}${contacto['blocked'] == true ? '$nombre (bloqueado)' : '$nombre ${contacto['status_text'] ?? ''}'}', maxLines: 1, overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.black)),
+                // Nombre y, debajo, el estado del perfil y su mensaje personal
+                arriba(176, 8, 490, 80, Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Flexible(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(maxWidth: 490 * s),
+                        // Tocar el nombre abre los mensajes temporales
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: menuTemporales,
+                          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                            Text('${temporal > 0 ? '⏱ ' : ''}${contacto['blocked'] == true ? '$nombre (bloqueado)' : nombre}', maxLines: 1, overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(fontSize: 16, height: 1.15, fontWeight: FontWeight.bold, color: Colors.black)),
+                            estadoPerfil(estado),
+                          ]),
+                        ),
+                      ),
+                    ),
                   ),
-                )),
+                ])),
                 // Botón con todas las opciones del chat
                 arriba(676, 14, 64, 64, IconButton(
                   padding: EdgeInsets.zero,
@@ -2980,8 +3016,8 @@ class _Chat extends State<Chat> {
                         },
                       )),
                 // Enviar y Voz a texto, pequeños, debajo de la caja
-                abajo(288, 60, 118, 44, botonEnviar()),
-                abajo(416, 60, 166, 44, botonVoz()),
+                abajo(288, 60, 166, 44, botonVoz()),
+                abajo(464, 60, 118, 44, botonEnviar()),
                 abajo(30, 58, 50, 48, icono('ch_buscar', 'Buscar', abrirBusqueda)),
                 // Tu foto y tu nombre, al lado de la caja
                 abajo(592, 130, 144, 144, FittedBox(child: Avatar(yo, miAvatar, 68, miEstado))),
@@ -3007,6 +3043,49 @@ class _Chat extends State<Chat> {
       ),
     );
   }
+}
+
+// ---------- Globo de texto con rabito en la esquina de abajo, hacia quien escribe ----------
+class _Globo extends ShapeBorder {
+  final bool derecha;
+  const _Globo(this.derecha);
+  static const rabo = 7.0;
+
+  @override
+  EdgeInsetsGeometry get dimensions => EdgeInsets.zero;
+
+  @override
+  Path getOuterPath(Rect rect, {TextDirection? textDirection}) {
+    final w = rect.width, h = rect.height;
+    final r = math.min(18.0, h / 2);
+    final b = w - rabo; // borde del cuerpo del globo
+    final p = Path()
+      ..moveTo(r, 0)
+      ..lineTo(b - r, 0)
+      ..arcToPoint(Offset(b, r), radius: Radius.circular(r))
+      ..lineTo(b, h - math.min(13.0, h - r))
+      ..quadraticBezierTo(b, h - 3, w, h) // punta del rabito
+      ..quadraticBezierTo(b - 4, h + 1, b - 11, h - 3)
+      ..quadraticBezierTo(b - 15, h, b - 20, h)
+      ..lineTo(r, h)
+      ..arcToPoint(Offset(0, h - r), radius: Radius.circular(r))
+      ..lineTo(0, r)
+      ..arcToPoint(Offset(r, 0), radius: Radius.circular(r))
+      ..close();
+    if (derecha) return p.shift(rect.topLeft);
+    // Espejo para los mensajes de la otra persona
+    final espejo = Float64List.fromList([-1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, w, 0, 0, 1]);
+    return p.transform(espejo).shift(rect.topLeft);
+  }
+
+  @override
+  Path getInnerPath(Rect rect, {TextDirection? textDirection}) => getOuterPath(rect);
+
+  @override
+  void paint(Canvas canvas, Rect rect, {TextDirection? textDirection}) {}
+
+  @override
+  ShapeBorder scale(double t) => this;
 }
 
 // ---------- Reproductor de notas de voz ----------
