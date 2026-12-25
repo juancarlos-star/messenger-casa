@@ -1713,7 +1713,7 @@ class _Chat extends State<Chat> {
       // Si falló la subida, la nota queda adjunta para reintentar con Enviar
       if (ruta != null && await File(ruta).exists()) {
         final tamano = await File(ruta).length();
-        if (mounted) setState(() => pend = {'path': ruta, 'name': 'nota_de_voz.${ruta.split('.').last}', 'size': tamano, 'kind': 'file'});
+        if (mounted) setState(() => pend = {'path': ruta, 'name': 'nota_de_voz.${ruta!.split('.').last}', 'size': tamano, 'kind': 'file'});
       }
     }
     enviando = false;
