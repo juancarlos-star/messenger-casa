@@ -452,7 +452,7 @@ object Emergente {
         if (cual == "respuesta") return tomarRespuesta()
         val marca = Build.MANUFACTURER.lowercase()
         val xiaomi = marca.contains("xiaomi") || marca.contains("redmi") || marca.contains("poco")
-        if (cual == "info") return mapOf("superponer" to puede(a), "xiaomi" to xiaomi, "bateria" to sinRestriccion(a), "pantalla" to pantallaCompleta(a))
+        if (cual == "info") return mapOf("superponer" to puede(a), "xiaomi" to xiaomi, "bateria" to sinRestriccion(a), "pantalla" to pantallaCompleta(a), "carga" to (a.getSystemService(Context.BATTERY_SERVICE) as android.os.BatteryManager).getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY))
         if (cual == "pantalla") {
             if (Build.VERSION.SDK_INT >= 34 && abrir(a, Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, paquete))) return true
             return abrir(a, detalles)
