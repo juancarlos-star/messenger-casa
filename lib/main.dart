@@ -11,6 +11,7 @@ import 'fuentes.dart';
 import 'funciones.dart';
 import 'gifs.dart';
 import 'duracion.dart';
+import 'divertido.dart';
 import 'guinos.dart';
 import 'invitar.dart';
 import 'juegos.dart';
@@ -1283,6 +1284,8 @@ class _Chat extends State<Chat> {
   Timer? guinoTimer;
   DateTime ultimoGuino = DateTime(2000);
   final _guinosVistos = <String>{};
+  final _animados = <String>{};
+  String vozGrab = 'normal';
   bool _guinosListo = false;
 
   bool _guinoIniciado = false;
@@ -1417,6 +1420,11 @@ class _Chat extends State<Chat> {
       if (m['read_at'] == null && reciente) nuevo = g;
     }
     if (nuevo != null) reproducirGuino(nuevo);
+    // Animación por palabras: solo mensajes nuevos, propios o recibidos
+    for (final x in mensajes) {
+      if (x is! Map || !_animados.add('${x['id'] ?? x['created_at']}') || primera) continue;
+      if (x['file'] == null && ahora - (x['created_at'] as int) < 60 * 1000) animarTexto(context, '${x['text'] ?? ''}');
+    }
   }
 
   Widget guinoEnChat(Guino g) => InkWell(
@@ -1630,8 +1638,16 @@ class _Chat extends State<Chat> {
       }
       final dir = Directory('${Directory.systemTemp.path}/msn');
       await dir.create(recursive: true);
-      final ruta = '${dir.path}/nota_de_voz_${DateTime.now().millisecondsSinceEpoch}.m4a';
-      await grabador.start(const RecordConfig(encoder: AudioEncoder.aacLc, bitRate: 64000, numChannels: 1), path: ruta);
+      vozGrab = vozElegida;
+      final normal = vozGrab == 'normal';
+      // Para cambiar la voz hace falta el audio sin comprimir (WAV)
+      final ruta = '${dir.path}/nota_de_voz_${DateTime.now().millisecondsSinceEpoch}.${normal ? 'm4a' : 'wav'}';
+      await grabador.start(
+          normal
+              ? const RecordConfig(encoder: AudioEncoder.aacLc, bitRate: 64000, numChannels: 1)
+              : const RecordConfig(encoder: AudioEncoder.wav, sampleRate: 16000, numChannels: 1),
+          path: ruta);
+      if (!normal && mounted) aviso(context, 'Grabando con voz: ${voces[vozGrab]}');
       inicioGrab = DateTime.now();
       relojGrab?.cancel();
       relojGrab = Timer.periodic(const Duration(milliseconds: 500), (_) {
@@ -1680,7 +1696,8 @@ class _Chat extends State<Chat> {
         if (mounted) aviso(context, 'La nota de voz es demasiado corta.');
       } else {
         if (mounted) setState(() => subiendo = true);
-        await subirArchivo('POST', 'messages/$otro', ruta, 'nota_de_voz.m4a', {'text': ''});
+        if (vozGrab != 'normal') await cambiarVoz(ruta, vozGrab);
+        await subirArchivo('POST', 'messages/$otro', ruta, 'nota_de_voz.${ruta.split('.').last}', {'text': ''});
         try {
           await File(ruta).delete();
         } catch (_) {}
@@ -1694,7 +1711,7 @@ class _Chat extends State<Chat> {
       // Si falló la subida, la nota queda adjunta para reintentar con Enviar
       if (ruta != null && await File(ruta).exists()) {
         final tamano = await File(ruta).length();
-        if (mounted) setState(() => pend = {'path': ruta, 'name': 'nota_de_voz.m4a', 'size': tamano, 'kind': 'file'});
+        if (mounted) setState(() => pend = {'path': ruta, 'name': 'nota_de_voz.${ruta.split('.').last}', 'size': tamano, 'kind': 'file'});
       }
     }
     enviando = false;

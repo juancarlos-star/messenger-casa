@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 import 'album.dart';
 import 'casa.dart';
+import 'divertido.dart';
 import 'estado.dart';
 import 'llegada.dart';
 import 'main.dart' show aviso;
@@ -39,15 +40,15 @@ final _grupos = <String, List<_F>>{
     _F('Tal día como hoy', Icons.history, () => const TalDia()),
     _F('Buscar en audios', Icons.manage_search),
   ],
-  'Chat y diversión': const [
-    _F('Fábrica de guiños', Icons.auto_fix_high),
-    _F('Palabras con animación', Icons.celebration),
-    _F('Voces divertidas', Icons.record_voice_over),
-    _F('Foto a pegatina', Icons.content_cut),
-    _F('Fondo vivo', Icons.wb_twilight),
-    _F('Mensajes programados', Icons.schedule_send),
-    _F('Guardar para después', Icons.bookmark),
-    _F('Lector en voz alta', Icons.volume_up),
+  'Chat y diversión': [
+    const _F('Fábrica de guiños', Icons.auto_fix_high),
+    _F('Palabras con animación', Icons.celebration, () => const Palabras()),
+    _F('Voces divertidas', Icons.record_voice_over, () => const VocesDivertidas()),
+    const _F('Foto a pegatina', Icons.content_cut),
+    const _F('Fondo vivo', Icons.wb_twilight),
+    const _F('Mensajes programados', Icons.schedule_send),
+    const _F('Guardar para después', Icons.bookmark),
+    const _F('Lector en voz alta', Icons.volume_up),
   ],
   'Documentos y dinero': const [
     _F('Escáner a PDF', Icons.document_scanner),
