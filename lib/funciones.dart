@@ -5,6 +5,7 @@ import 'casa.dart';
 import 'divertido.dart';
 import 'estado.dart';
 import 'llegada.dart';
+import 'mas.dart';
 import 'main.dart' show aviso;
 import 'notas.dart';
 import 'recuerdos.dart';
@@ -44,16 +45,16 @@ final _grupos = <String, List<_F>>{
     const _F('Fábrica de guiños', Icons.auto_fix_high),
     _F('Palabras con animación', Icons.celebration, () => const Palabras()),
     _F('Voces divertidas', Icons.record_voice_over, () => const VocesDivertidas()),
-    const _F('Foto a pegatina', Icons.content_cut),
+    _F('Foto a pegatina', Icons.content_cut, () => const Pegatina()),
     const _F('Fondo vivo', Icons.wb_twilight),
     const _F('Mensajes programados', Icons.schedule_send),
     const _F('Guardar para después', Icons.bookmark),
     const _F('Lector en voz alta', Icons.volume_up),
   ],
-  'Documentos y dinero': const [
-    _F('Escáner a PDF', Icons.document_scanner),
-    _F('Carpeta de documentos', Icons.folder_shared),
-    _F('Paga y ahorro', Icons.savings),
+  'Documentos y dinero': [
+    const _F('Escáner a PDF', Icons.document_scanner),
+    const _F('Carpeta de documentos', Icons.folder_shared),
+    _F('Paga y ahorro', Icons.savings, () => const Paga()),
   ],
   'Mi NAS': [
     _F('Copia de fotos y videos', Icons.backup),

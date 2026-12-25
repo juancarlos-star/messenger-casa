@@ -3,7 +3,10 @@ import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
-import 'main.dart' show p;
+import 'package:shared_preferences/shared_preferences.dart';
+
+/// Preferencias, cargadas en main() antes de arrancar la app.
+late SharedPreferences p;
 
 const voces = {'normal': 'Normal', 'ardilla': '🐿️ Ardilla', 'gigante': '🗿 Gigante', 'robot': '🤖 Robot'};
 String get vozElegida => p.getString('voz') ?? 'normal';

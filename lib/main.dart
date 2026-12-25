@@ -12,6 +12,7 @@ import 'funciones.dart';
 import 'gifs.dart';
 import 'duracion.dart';
 import 'divertido.dart';
+import 'divertido.dart' as divertido;
 import 'guinos.dart';
 import 'invitar.dart';
 import 'juegos.dart';
@@ -209,6 +210,7 @@ Future<void> main() async {
   // La app se queda siempre en vertical aunque se gire el teléfono
   await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
   final p = await SharedPreferences.getInstance();
+  divertido.p = p;
   token = p.getString('token') ?? '';
   yo = p.getString('yo') ?? '';
   miNombre = p.getString('nombre') ?? '';
