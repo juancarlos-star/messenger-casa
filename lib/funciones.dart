@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 import 'album.dart';
 import 'casa.dart';
+import 'estado.dart';
 import 'main.dart' show aviso;
 import 'notas.dart';
 import 'recuerdos.dart';
@@ -19,10 +20,10 @@ final _grupos = <String, List<_F>>{
     _F('Compra y calendario', Icons.shopping_cart, () => const Casa()),
     _F('Álbum familiar', Icons.photo_album, () => const Album()),
   ],
-  'Familia y seguridad': const [
+  'Familia y seguridad': [
     _F('Botón SOS', Icons.sos),
     _F('Ya llegué', Icons.where_to_vote),
-    _F('Batería del otro', Icons.battery_std),
+    _F('Batería del otro', Icons.battery_std, () => const Bateria()),
     _F('Horario semanal', Icons.calendar_view_week),
     _F('Recordatorios para el otro', Icons.notification_add),
   ],
@@ -52,9 +53,9 @@ final _grupos = <String, List<_F>>{
     _F('Carpeta de documentos', Icons.folder_shared),
     _F('Paga y ahorro', Icons.savings),
   ],
-  'Mi NAS': const [
+  'Mi NAS': [
     _F('Copia de fotos y videos', Icons.backup),
-    _F('Estado del NAS', Icons.monitor_heart),
+    _F('Estado del NAS', Icons.monitor_heart, () => const EstadoNas()),
   ],
 };
 

@@ -23,6 +23,7 @@ import 'perdidas.dart';
 import 'hojas.dart';
 import 'permisos.dart';
 import 'presencia.dart';
+import 'estado.dart';
 import 'push.dart';
 import 'wlm.dart';
 import 'package:audioplayers/audioplayers.dart';
@@ -216,6 +217,7 @@ Future<void> main() async {
   sonidoNativo('cargar');
   conectar();
   iniciarPresencia();
+  iniciarBateria();
   eventos.stream.listen((e) {
     if (e['type'] == 'message' && !eventoEsGuino(e)) {
       emergente(e['message']);
@@ -226,6 +228,7 @@ Future<void> main() async {
     candadoAlVolver();
     if (!enSelector) {
       sonar('abrir');
+      enviarBateria();
       alAbrir(); // vuelve a Disponible si estaba en Ausente
       // Si Android cortó la conexión mientras estaba en segundo plano, se reconecta ya
       if (token.isNotEmpty && !hayConexion.value) conectar();
