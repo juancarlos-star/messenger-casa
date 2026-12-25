@@ -1,3 +1,4 @@
+import 'notas.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'main.dart';
@@ -132,7 +133,7 @@ class _Casa extends State<Casa> {
   Widget build(BuildContext context) => DefaultTabController(
         length: 2,
         child: Scaffold(
-          appBar: AppBar(title: const Text('Casa'), bottom: const TabBar(tabs: [Tab(text: 'Compra'), Tab(text: 'Calendario')])),
+          appBar: AppBar(title: const Text('Casa'), actions: [TextButton.icon(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const Notas())), icon: const Icon(Icons.note_alt_outlined), label: const Text('Mis notas'))], bottom: const TabBar(tabs: [Tab(text: 'Compra'), Tab(text: 'Calendario')])),
           body: SafeArea(child: TabBarView(children: [vistaCompra(), vistaAgenda()])),
         ),
       );
