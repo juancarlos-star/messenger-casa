@@ -10,6 +10,7 @@ import 'dibujo.dart';
 import 'enlaces.dart';
 import 'fuentes.dart';
 import 'gifs.dart';
+import 'duracion.dart';
 import 'guinos.dart';
 import 'invitar.dart';
 import 'juegos.dart';
@@ -776,7 +777,7 @@ class _Contactos extends State<Contactos> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Mensaje personal'),
-        content: TextField(controller: c, maxLength: 120, autofocus: true),
+        content: TextField(controller: c, maxLength: 120),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancelar')),
           FilledButton(onPressed: () => Navigator.pop(ctx, c.text.trim()), child: const Text('Guardar')),
@@ -1229,6 +1230,11 @@ class _Chat extends State<Chat> {
   String quienEscribe = '';
   Map? respondiendo; // mensaje al que se está respondiendo
   Map? editando; // mensaje propio que se está editando
+  bool puedeEscribir = false;
+  late final FocusNode foco = FocusNode(canRequestFocus: false)
+    ..addListener(() {
+      if (!foco.hasFocus && puedeEscribir && mounted) setState(() => puedeEscribir = false);
+    });
   int temporal = 0; // segundos que duran los mensajes nuevos (0 = no caducan)
 
   Future<void> cargarTemporal() async {
@@ -1241,19 +1247,7 @@ class _Chat extends State<Chat> {
   Future<void> menuTemporales() async {
     await cargarTemporal();
     if (!mounted) return;
-    final s = await showDialog<int>(
-      context: context,
-      builder: (ctx) => SimpleDialog(title: const Text('Mensajes temporales'), children: [
-        const Padding(
-            padding: EdgeInsets.fromLTRB(24, 0, 24, 8),
-            child: Text('Los mensajes nuevos se borran solos para todos al pasar el plazo.')),
-        for (final o in const [(0, 'Desactivados'), (86400, '24 horas'), (604800, '7 días'), (7776000, '90 días')])
-          ListTile(
-              leading: Icon(temporal == o.$1 ? Icons.radio_button_checked : Icons.radio_button_off),
-              title: Text(o.$2),
-              onTap: () => Navigator.pop(ctx, o.$1)),
-      ]),
-    );
+    final s = await elegirDuracion(context, 'Mensajes temporales', inicial: temporal, apagar: true);
     if (s == null || s == temporal) return;
     try {
       await api('PUT', 'temporales/$otro', {'segundos': s});
@@ -1528,6 +1522,7 @@ class _Chat extends State<Chat> {
 
   @override
   void dispose() {
+    foco.dispose();
     sub?.cancel();
     alVolver?.dispose();
     chatsAbiertos.remove(otro);
@@ -1791,7 +1786,13 @@ class _Chat extends State<Chat> {
     }
   }
 
-  Widget imagen(Map f) => GestureDetector(
+  Widget imagen(Map f) => '${f['name']}'.toLowerCase().endsWith('.gif')
+      ? GestureDetector(
+          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => Visor(f))),
+          child: GifAnimado('https://$host${f['url']}',
+              headers: {'Authorization': 'Bearer $token'}, width: '${f['name']}'.startsWith('sticker_') ? 130 : 220),
+        )
+      : GestureDetector(
         onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => Visor(f))),
         child: ClipRRect(
           borderRadius: BorderRadius.circular(8),
@@ -1961,6 +1962,8 @@ class _Chat extends State<Chat> {
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                   child: Text.rich(TextSpan(style: const TextStyle(fontSize: 11, color: Color(0xFF8A8A8E)), children: [
+                    if (m['expires_at'] != null && !borrado)
+                      const WidgetSpan(child: Icon(Icons.timer_outlined, size: 13, color: Color(0xFF8A8A8E))),
                     TextSpan(text: '$hora${m['edited_at'] != null && !borrado ? ' (editado)' : ''}'),
                     if (mio && !esGrupo && !borrado && m['id'] != null) ...[
                       const TextSpan(text: '  '),
@@ -2352,13 +2355,8 @@ class _Chat extends State<Chat> {
   }
 
   Future<void> compartirUbicacion() async {
-    final min = await showDialog<int>(
-      context: context,
-      builder: (ctx) => SimpleDialog(title: const Text('Compartir mi ubicación'), children: [
-        for (final o in const [(15, 'Durante 15 minutos'), (60, 'Durante 1 hora'), (480, 'Durante 8 horas')])
-          SimpleDialogOption(onPressed: () => Navigator.pop(ctx, o.$1), child: Text(o.$2)),
-      ]),
-    );
+    final seg = await elegirDuracion(context, 'Compartir mi ubicación');
+    final min = seg == null ? null : seg ~/ 60;
     if (min == null || !mounted) return;
     try {
       if (!(await sinSonido(() => Permission.locationWhenInUse.request())).isGranted) {
@@ -2640,7 +2638,6 @@ class _Chat extends State<Chat> {
           Expanded(
             child: TextField(
               controller: consulta,
-              autofocus: true,
               onChanged: buscar,
               decoration: const InputDecoration(hintText: 'Buscar...', border: InputBorder.none),
             ),
@@ -2999,8 +2996,15 @@ class _Chat extends State<Chat> {
                   abajo(34 + i * 90, 230, 80, 52, icono(herramientas[i].$1, herramientas[i].$2, herramientas[i].$3)),
                 abajo(28, 110, 550, 115, grabando
                     ? FittedBox(fit: BoxFit.scaleDown, child: SizedBox(width: 550 * s, child: panelGrabacion()))
-                    : TextField(
+                    : Listener(
+                        onPointerDown: (_) {
+                          foco.canRequestFocus = true;
+                          if (!puedeEscribir) setState(() => puedeEscribir = true);
+                        },
+                        child: TextField(
                         controller: texto,
+                        focusNode: foco,
+                        canRequestFocus: puedeEscribir,
                         maxLines: null,
                         expands: true,
                         textAlignVertical: TextAlignVertical.top,
@@ -3014,7 +3018,7 @@ class _Chat extends State<Chat> {
                           ultimoAviso = DateTime.now();
                           canal?.sink.add(jsonEncode({'type': 'typing', 'to': otro}));
                         },
-                      )),
+                      ))),
                 // Enviar y Voz a texto, pequeños, debajo de la caja
                 abajo(288, 60, 166, 44, botonVoz()),
                 abajo(464, 60, 118, 44, botonEnviar()),

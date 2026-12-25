@@ -1,5 +1,7 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data';
+import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'main.dart';
@@ -21,6 +23,19 @@ class _PantallaGifs extends State<PantallaGifs> {
   int pedido = 0, pagina = 0;
   bool hayMas = true, pidiendoMas = false;
   final rollo = ScrollController();
+  // Se guardan 1 hora para no gastar el cupo de GIPHY
+  static final guardado = <String, (DateTime, List, int)>{};
+
+  Future<void> completar(int n, String t) async {
+    while (mounted && n == pedido && hayMas && lista.isNotEmpty && lista.length < 300) {
+      if (pidiendoMas) {
+        await Future.delayed(const Duration(milliseconds: 300));
+      } else {
+        await cargarMas();
+      }
+    }
+    if (mounted && n == pedido && lista.length >= 300) guardado[t] = (DateTime.now(), lista, pagina);
+  }
 
   @override
   void initState() {
@@ -50,6 +65,15 @@ class _PantallaGifs extends State<PantallaGifs> {
       cargando = true;
       error = '';
     });
+    final c = guardado[tipo];
+    if (buscar.text.trim().isEmpty && c != null && DateTime.now().difference(c.$1).inMinutes < 60) {
+      setState(() {
+        lista = c.$2;
+        pagina = c.$3;
+        cargando = false;
+      });
+      return;
+    }
     try {
       final r = await api('GET', 'gifs?tipo=$tipo&q=${Uri.encodeQueryComponent(buscar.text.trim())}');
       if (mounted && n == pedido) setState(() => lista = r as List);
@@ -61,7 +85,10 @@ class _PantallaGifs extends State<PantallaGifs> {
         });
       }
     }
-    if (mounted && n == pedido) setState(() => cargando = false);
+    if (mounted && n == pedido) {
+      setState(() => cargando = false);
+      if (buscar.text.trim().isEmpty) completar(n, tipo);
+    }
   }
 
   // Al llegar cerca del final, pide otros 30
@@ -151,7 +178,7 @@ class _PantallaGifs extends State<PantallaGifs> {
                         for (final g in lista)
                           InkWell(
                             onTap: () => elegir(g as Map),
-                            child: Image.network(g['mini'], fit: BoxFit.contain, errorBuilder: (_, __, ___) => const Icon(Icons.broken_image)),
+                            child: GifAnimado(g['mini'], key: ValueKey(g['mini']), width: 130),
                           ),
                       ],
                     ),
@@ -160,4 +187,83 @@ class _PantallaGifs extends State<PantallaGifs> {
           ]),
         ),
       );
+}
+
+// Anima el GIF por su cuenta, aunque el móvil tenga las animaciones quitadas
+class GifAnimado extends StatefulWidget {
+  final String url;
+  final Map<String, String>? headers;
+  final double width;
+  const GifAnimado(this.url, {super.key, this.headers, required this.width});
+  @override
+  State<GifAnimado> createState() => _GifAnimado();
+}
+
+class _GifAnimado extends State<GifAnimado> {
+  static final memoria = <String, Uint8List>{};
+  ui.Image? cuadro;
+  bool fallo = false;
+  int turno = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    animar();
+  }
+
+  @override
+  void didUpdateWidget(GifAnimado antes) {
+    super.didUpdateWidget(antes);
+    if (antes.url != widget.url) {
+      cuadro?.dispose();
+      cuadro = null;
+      fallo = false;
+      animar();
+    }
+  }
+
+  Future<void> animar() async {
+    final n = ++turno;
+    ui.Codec? codec;
+    try {
+      var datos = memoria[widget.url];
+      if (datos == null) {
+        final r = await http.get(Uri.parse(widget.url), headers: widget.headers).timeout(const Duration(seconds: 30));
+        if (r.statusCode != 200) throw 'error';
+        datos = r.bodyBytes;
+        if (memoria.length >= 40) memoria.remove(memoria.keys.first);
+        memoria[widget.url] = datos;
+      }
+      codec = await ui.instantiateImageCodec(datos, targetWidth: (widget.width * 2).round(), allowUpscaling: false);
+      while (mounted && n == turno) {
+        final f = await codec.getNextFrame();
+        if (!mounted || n != turno) {
+          f.image.dispose();
+          break;
+        }
+        final viejo = cuadro;
+        setState(() => cuadro = f.image);
+        viejo?.dispose();
+        if (codec.frameCount == 1) break;
+        await Future.delayed(f.duration.inMilliseconds < 20 ? const Duration(milliseconds: 100) : f.duration);
+      }
+    } catch (_) {
+      if (mounted && n == turno) setState(() => fallo = true);
+    }
+    codec?.dispose();
+  }
+
+  @override
+  void dispose() {
+    turno++;
+    cuadro?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => fallo
+      ? const Icon(Icons.broken_image, size: 48)
+      : cuadro == null
+          ? SizedBox(width: widget.width, height: widget.width * .6, child: const Center(child: CircularProgressIndicator()))
+          : RawImage(image: cuadro, width: widget.width, fit: BoxFit.contain);
 }

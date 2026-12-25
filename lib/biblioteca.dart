@@ -291,7 +291,7 @@ class _Biblioteca extends State<Biblioteca> {
       context: context,
       builder: (d) => AlertDialog(
         title: Text(t),
-        content: TextField(controller: c, autofocus: true, maxLines: lineas),
+        content: TextField(controller: c, maxLines: lineas),
         actions: [
           TextButton(onPressed: () => Navigator.pop(d), child: const Text('Cancelar')),
           TextButton(onPressed: () => Navigator.pop(d, c.text.trim()), child: const Text('Guardar')),
@@ -814,7 +814,7 @@ class _Biblioteca extends State<Biblioteca> {
                           child: Text(
                               pendientes > 0
                                   ? 'Subiendo grabación al NAS...'
-                                  : 'Almacenamiento: ${_peso(_total(todos))} utilizados • ${todos.length} archivos',
+                                  : '${const ['Todo', 'Videollamadas', 'Llamadas', 'Notas de audio', 'Favoritos'][pestana]}: ${_peso(_total(todos.where((it) => _enPestana(it, pestana))))} • ${todos.where((it) => _enPestana(it, pestana)).length} archivos',
                               style: const TextStyle(fontSize: 11.5, color: Color(0xFF1D2B38))),
                         ),
                       ),

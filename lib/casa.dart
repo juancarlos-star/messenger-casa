@@ -66,7 +66,7 @@ class _Casa extends State<Casa> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Nueva cita'),
-        content: TextField(autofocus: true, onChanged: (v) => titulo = v, decoration: const InputDecoration(hintText: '¿Qué es?')),
+        content: TextField(onChanged: (v) => titulo = v, decoration: const InputDecoration(hintText: '¿Qué es?')),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancelar')),
           TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Elegir día y hora')),
