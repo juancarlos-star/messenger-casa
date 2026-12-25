@@ -77,6 +77,7 @@ class _LlamadaGrupo extends State<LlamadaGrupo> {
   Timer? timbre, limite, reajuste;
   late bool video = widget.video;
   bool unido = false, mudo = false, sinCamara = false, altavoz = true, cerrada = false, huboAlguien = false;
+  bool oculto = false;
   bool quiereGrabar = false, grabaOtro = false, localListo = false;
   GrabacionGrupo? grabacion;
   Future<void> cola = Future.value(); // la grabación se empieza y se para de una en una
@@ -345,7 +346,10 @@ class _LlamadaGrupo extends State<LlamadaGrupo> {
       canPop: false,
       child: Scaffold(
         backgroundColor: const Color(0xFF0D2B4E),
-        body: SafeArea(
+        body: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onDoubleTap: () => setState(() => oculto = !oculto),
+          child: SafeArea(
           child: Column(children: [
             Padding(
               padding: const EdgeInsets.all(10),
@@ -356,8 +360,10 @@ class _LlamadaGrupo extends State<LlamadaGrupo> {
                   textAlign: TextAlign.center,
                   style: const TextStyle(color: Colors.white, fontSize: 17)),
             ),
-            if (quiereGrabar || grabaOtro)
-              Text(quiereGrabar ? '● Grabando' : '● Juan está grabando la llamada', style: const TextStyle(color: Color(0xFFFF6B5E))),
+            if (quiereGrabar)
+              Align(alignment: Alignment.centerRight, child: Visibility(visible: !oculto, maintainState: true, child: const MarcaRec()))
+            else if (grabaOtro)
+              const Text('● Juan está grabando la llamada', style: TextStyle(color: Color(0xFFFF6B5E))),
             Expanded(
               child: Stack(children: [
                 Positioned.fill(
@@ -372,7 +378,7 @@ class _LlamadaGrupo extends State<LlamadaGrupo> {
                 if (video && medios != null) Positioned(right: 8, top: 8, width: 90, height: 120, child: RTCVideoView(local, mirror: true)),
               ]),
             ),
-            Padding(
+            if (!unido || !oculto) Padding(
               padding: const EdgeInsets.all(12),
               child: Wrap(alignment: WrapAlignment.center, spacing: 10, runSpacing: 10, children: [
                 if (!unido) boton(Icons.call, Colors.green, 'Contestar', unirse),
@@ -403,6 +409,7 @@ class _LlamadaGrupo extends State<LlamadaGrupo> {
               ]),
             ),
           ]),
+        ),
         ),
       ),
     );

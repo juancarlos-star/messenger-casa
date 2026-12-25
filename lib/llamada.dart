@@ -1,3 +1,4 @@
+import 'package:http/http.dart' as http;
 import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
@@ -91,6 +92,7 @@ void escucharLlamadas() {
     // Se apunta aquí porque la pantalla de llamada puede no estar creada todavía
     if (d['k'] == 'end' && e['from'] == quienLlama) {
       finLlamada = true;
+      sonidoNativo('timbre_parar');
       quitarVentana();
       // La pantalla puede tardar en cerrarse si la app está en segundo plano (Android no dibuja);
       // el estado se libera ya para que la siguiente llamada no se rechace
@@ -190,7 +192,8 @@ class _Llamada extends State<Llamada> with WidgetsBindingObserver {
   RTCPeerConnection? pc;
   MediaStream? medios;
   StreamSubscription? sub;
-  Timer? timbre, limite;
+  Timer? timbre, limite, vigia;
+  bool oculto = false;
   bool contestada = false, mudo = false, sinCamara = false, remotoListo = false, cerrada = false;
   String estado = '';
   Grabacion? grabacion;
@@ -299,12 +302,27 @@ class _Llamada extends State<Llamada> with WidgetsBindingObserver {
       if (d['k'] == 'ice') await vaciar();
     });
     limite = Timer(const Duration(seconds: 45), colgar);
+    if (widget.oferta != null) {
+      // Mientras suena se pregunta al servidor, por si el aviso de cuelgue se perdió
+      vigia = Timer.periodic(const Duration(seconds: 3), (t) async {
+        if (contestada || cerrada) return t.cancel();
+        try {
+          final r = await http.get(Uri.parse('https://$host/api/llamando'), headers: {'Authorization': 'Bearer $token'});
+          if (r.statusCode == 200 && jsonDecode(r.body)['de'] != widget.para && !contestada) colgar(false);
+        } catch (_) {}
+      });
+    }
     preparar();
   }
 
   Future<void> preparar() async {
     await local.initialize();
     await remoto.initialize();
+    if (cerrada) return;
+    if (widget.oferta != null && finLlamada) {
+      colgar(false); // colgaron mientras se abría la pantalla: no se toca el timbre
+      return;
+    }
     if (widget.oferta == null) {
       estado = 'Llamando...';
       sonidoNativo('timbre_saliente'); // el que llama escucha el tono hasta que contesten
@@ -473,6 +491,7 @@ class _Llamada extends State<Llamada> with WidgetsBindingObserver {
     sub?.cancel();
     timbre?.cancel();
     limite?.cancel();
+    vigia?.cancel();
     soltar();
     local.dispose();
     remoto.dispose();
@@ -492,12 +511,17 @@ class _Llamada extends State<Llamada> with WidgetsBindingObserver {
       canPop: false,
       child: Scaffold(
         backgroundColor: const Color(0xFF0D2B4E),
-        body: SafeArea(
+        body: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onDoubleTap: () => setState(() => oculto = !oculto),
+          child: SafeArea(
           child: Stack(children: [
             if (widget.video) Positioned.fill(child: RTCVideoView(remoto)),
-            if (widget.video && medios != null) Positioned(right: 12, top: 12, width: 100, height: 140, child: RTCVideoView(local, mirror: pantalla == null)),
+            if (widget.video && medios != null) Positioned(right: 12, top: 34, width: 100, height: 140, child: RTCVideoView(local, mirror: pantalla == null)),
             Positioned(left: 16, top: 16, child: Text('${widget.nombre}\n$estado', style: const TextStyle(color: Colors.white, fontSize: 18))),
-            Positioned(
+            if (grabacion != null)
+              Positioned(right: 8, top: 8, child: Visibility(visible: !oculto, maintainState: true, child: const MarcaRec())),
+            if (entrante || !oculto) Positioned(
               left: 0,
               right: 0,
               bottom: 24,
@@ -527,6 +551,7 @@ class _Llamada extends State<Llamada> with WidgetsBindingObserver {
               ]),
             ),
           ]),
+        ),
         ),
       ),
     );

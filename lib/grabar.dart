@@ -157,3 +157,55 @@ Future<void> subirPendientes() async {
     _subiendo = false;
   }
 }
+
+// Marca pequeña de grabación: tiempo y espacio ocupado
+class MarcaRec extends StatefulWidget {
+  const MarcaRec({super.key});
+  @override
+  State<MarcaRec> createState() => _MarcaRec();
+}
+
+class _MarcaRec extends State<MarcaRec> {
+  final desde = DateTime.now();
+  final tamanos = <String, int>{};
+  Timer? reloj;
+
+  @override
+  void initState() {
+    super.initState();
+    reloj = Timer.periodic(const Duration(seconds: 1), (_) async {
+      try {
+        for (final n in ['grabando', 'pendientes']) {
+          await for (final f in (await _carpeta(n)).list()) {
+            if (f is! File) continue;
+            final s = await f.stat();
+            if (s.modified.isAfter(desde.subtract(const Duration(seconds: 2)))) tamanos[f.path.split('/').last] = s.size;
+          }
+        }
+      } catch (_) {}
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    reloj?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = DateTime.now().difference(desde);
+    final mb = tamanos.values.fold(0, (a, b) => a + b) / 1048576;
+    final peso = mb >= 1024 ? '${(mb / 1024).toStringAsFixed(2)} GB' : '${mb.toStringAsFixed(1)} MB';
+    final reloj = '${t.inMinutes.toString().padLeft(2, '0')}:${(t.inSeconds % 60).toString().padLeft(2, '0')}';
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      decoration: BoxDecoration(color: Colors.black54, borderRadius: BorderRadius.circular(8)),
+      child: Text.rich(TextSpan(style: const TextStyle(color: Colors.white, fontSize: 11), children: [
+        const TextSpan(text: '● REC ', style: TextStyle(color: Colors.red, fontWeight: FontWeight.bold)),
+        TextSpan(text: '$reloj · $peso'),
+      ])),
+    );
+  }
+}

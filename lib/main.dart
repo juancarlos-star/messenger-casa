@@ -1230,10 +1230,15 @@ class _Chat extends State<Chat> {
   String quienEscribe = '';
   Map? respondiendo; // mensaje al que se está respondiendo
   Map? editando; // mensaje propio que se está editando
-  bool puedeEscribir = false;
+  bool puedeEscribir = false, tuvoFoco = false;
   late final FocusNode foco = FocusNode(canRequestFocus: false)
     ..addListener(() {
-      if (!foco.hasFocus && puedeEscribir && mounted) setState(() => puedeEscribir = false);
+      if (foco.hasFocus) {
+        tuvoFoco = true;
+      } else if (tuvoFoco && mounted) {
+        tuvoFoco = false;
+        setState(() => puedeEscribir = false);
+      }
     });
   int temporal = 0; // segundos que duran los mensajes nuevos (0 = no caducan)
 

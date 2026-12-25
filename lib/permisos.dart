@@ -53,12 +53,16 @@ Future<Map<String, bool>> _leer() async {
 Future<void> guiaPermisos() async {
   try {
     final p = await SharedPreferences.getInstance();
+    if (p.getBool('guiaPermisos') ?? false) return; // ya se mostró: no vuelve a salir sola
     final info = await nativo.invokeMapMethod<String, dynamic>('ajuste', 'info');
     final c = nav.currentContext;
     if (info == null || c == null || !c.mounted) return;
     final estado = await _leer();
     final todo = !estado.values.contains(false);
-    if (todo && (p.getBool('guiaPermisos') ?? false)) return;
+    if (todo) {
+      await p.setBool('guiaPermisos', true);
+      return;
+    }
     await showDialog(
       context: c,
       barrierDismissible: false,
