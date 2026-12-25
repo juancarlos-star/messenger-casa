@@ -4,6 +4,7 @@ import 'album.dart';
 import 'casa.dart';
 import 'main.dart' show aviso;
 import 'notas.dart';
+import 'recuerdos.dart';
 
 class _F {
   final String nombre;
@@ -25,15 +26,15 @@ final _grupos = <String, List<_F>>{
     _F('Horario semanal', Icons.calendar_view_week),
     _F('Recordatorios para el otro', Icons.notification_add),
   ],
-  'Hacer juntos': const [
+  'Hacer juntos': [
     _F('Ver juntos', Icons.live_tv),
     _F('Música a la vez', Icons.headphones),
     _F('Pizarra en directo', Icons.draw),
-    _F('Cuenta atrás', Icons.hourglass_bottom),
+    _F('Cuenta atrás', Icons.hourglass_bottom, () => const CuentaAtras()),
   ],
-  'Recuerdos': const [
+  'Recuerdos': [
     _F('Cápsula del tiempo', Icons.lock_clock),
-    _F('Tal día como hoy', Icons.history),
+    _F('Tal día como hoy', Icons.history, () => const TalDia()),
     _F('Buscar en audios', Icons.manage_search),
   ],
   'Chat y diversión': const [
