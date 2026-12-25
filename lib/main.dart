@@ -5,10 +5,10 @@ import 'dart:convert';
 import 'dart:io';
 import 'album.dart';
 import 'candado.dart';
-import 'casa.dart';
 import 'dibujo.dart';
 import 'enlaces.dart';
 import 'fuentes.dart';
+import 'funciones.dart';
 import 'gifs.dart';
 import 'duracion.dart';
 import 'guinos.dart';
@@ -919,7 +919,7 @@ class _Contactos extends State<Contactos> {
           if (v == 'foto') menuFoto();
           if (v == 'avisos') estadoAvisos();
           if (v == 'album') Navigator.push(context, MaterialPageRoute(builder: (_) => const Album()));
-          if (v == 'casa') Navigator.push(context, MaterialPageRoute(builder: (_) => const Casa()));
+          if (v == 'casa') Navigator.push(context, MaterialPageRoute(builder: (_) => const Funciones()));
           if (v == 'candado') {
             cambiarCandado().then((t) {
               if (mounted) aviso(context, t);

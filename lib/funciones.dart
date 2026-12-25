@@ -1,0 +1,98 @@
+// Centro de funciones: todo lo nuevo en una sola pantalla, ordenado por grupos.
+import 'package:flutter/material.dart';
+import 'album.dart';
+import 'casa.dart';
+import 'main.dart' show aviso;
+import 'notas.dart';
+
+class _F {
+  final String nombre;
+  final IconData icono;
+  final Widget Function()? abrir; // null = todavía no está
+  const _F(this.nombre, this.icono, [this.abrir]);
+}
+
+final _grupos = <String, List<_F>>{
+  'Mis cosas': [
+    _F('Mis notas', Icons.note_alt, () => const Notas()),
+    _F('Compra y calendario', Icons.shopping_cart, () => const Casa()),
+    _F('Álbum familiar', Icons.photo_album, () => const Album()),
+  ],
+  'Familia y seguridad': const [
+    _F('Botón SOS', Icons.sos),
+    _F('Ya llegué', Icons.where_to_vote),
+    _F('Batería del otro', Icons.battery_std),
+    _F('Horario semanal', Icons.calendar_view_week),
+    _F('Recordatorios para el otro', Icons.notification_add),
+  ],
+  'Hacer juntos': const [
+    _F('Ver juntos', Icons.live_tv),
+    _F('Música a la vez', Icons.headphones),
+    _F('Pizarra en directo', Icons.draw),
+    _F('Cuenta atrás', Icons.hourglass_bottom),
+  ],
+  'Recuerdos': const [
+    _F('Cápsula del tiempo', Icons.lock_clock),
+    _F('Tal día como hoy', Icons.history),
+    _F('Buscar en audios', Icons.manage_search),
+  ],
+  'Chat y diversión': const [
+    _F('Fábrica de guiños', Icons.auto_fix_high),
+    _F('Palabras con animación', Icons.celebration),
+    _F('Voces divertidas', Icons.record_voice_over),
+    _F('Foto a pegatina', Icons.content_cut),
+    _F('Fondo vivo', Icons.wb_twilight),
+    _F('Mensajes programados', Icons.schedule_send),
+    _F('Guardar para después', Icons.bookmark),
+    _F('Lector en voz alta', Icons.volume_up),
+  ],
+  'Documentos y dinero': const [
+    _F('Escáner a PDF', Icons.document_scanner),
+    _F('Carpeta de documentos', Icons.folder_shared),
+    _F('Paga y ahorro', Icons.savings),
+  ],
+  'Mi NAS': const [
+    _F('Copia de fotos y videos', Icons.backup),
+    _F('Estado del NAS', Icons.monitor_heart),
+  ],
+};
+
+class Funciones extends StatelessWidget {
+  const Funciones({super.key});
+
+  Widget _boton(BuildContext c, _F f) => SizedBox(
+        width: 100,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: () => f.abrir == null
+              ? aviso(c, '${f.nombre}: estará activa en una próxima versión')
+              : Navigator.push(c, MaterialPageRoute(builder: (_) => f.abrir!())),
+          child: Padding(
+            padding: const EdgeInsets.all(6),
+            child: Opacity(
+              opacity: f.abrir == null ? .45 : 1,
+              child: Column(children: [
+                Icon(f.icono, size: 34, color: const Color(0xFF1565C0)),
+                const SizedBox(height: 4),
+                Text(f.nombre, textAlign: TextAlign.center, style: const TextStyle(fontSize: 12)),
+              ]),
+            ),
+          ),
+        ),
+      );
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(title: const Text('Más funciones')),
+        body: SafeArea(
+          child: ListView(children: [
+            for (final g in _grupos.entries)
+              ExpansionTile(
+                title: Text(g.key, style: const TextStyle(fontWeight: FontWeight.bold)),
+                initiallyExpanded: g.key == 'Mis cosas',
+                children: [Wrap(children: [for (final f in g.value) _boton(context, f)])],
+              ),
+          ]),
+        ),
+      );
+}

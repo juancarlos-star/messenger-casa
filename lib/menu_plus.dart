@@ -25,7 +25,7 @@ const menuContactos = MenuPlus('assets/imagenes/fondo_menu_contactos.png', 776, 
   FilaPlus('foto', 'Cambiar mi foto', 218, 355),
   FilaPlus('avisos', 'Estado de las notificaciones', 371, 535),
   FilaPlus('album', 'Álbum familiar', 537, 701),
-  FilaPlus('casa', 'Compra y calendario', 703, 868),
+  FilaPlus('casa', 'Notas y más funciones', 703, 868),
   FilaPlus('candado', 'Bloqueo con huella o PIN', 870, 1035),
   FilaPlus('salir', 'Cerrar sesión', 1037, 1200),
 ]);
