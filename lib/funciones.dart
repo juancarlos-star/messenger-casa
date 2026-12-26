@@ -4,6 +4,7 @@ import 'album.dart';
 import 'ayudas.dart';
 import 'casa.dart';
 import 'divertido.dart';
+import 'escaner.dart';
 import 'estado.dart';
 import 'llegada.dart';
 import 'mas.dart';
@@ -53,7 +54,7 @@ final _grupos = <String, List<_F>>{
     _F('Lector en voz alta', Icons.volume_up, () => const Lector()),
   ],
   'Documentos y dinero': [
-    const _F('Escáner a PDF', Icons.document_scanner),
+    _F('Escáner a PDF', Icons.document_scanner, () => const Escaner()),
     const _F('Carpeta de documentos', Icons.folder_shared),
     _F('Paga y ahorro', Icons.savings, () => const Paga()),
   ],
