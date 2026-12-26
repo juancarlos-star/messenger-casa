@@ -4,6 +4,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'album.dart';
+import 'ayudas.dart';
 import 'candado.dart';
 import 'dibujo.dart';
 import 'enlaces.dart';
@@ -221,6 +222,7 @@ Future<void> main() async {
   conectar();
   iniciarPresencia();
   iniciarBateria();
+  iniciarGuardados();
   eventos.stream.listen((e) {
     if (e['type'] == 'message' && !eventoEsGuino(e)) {
       emergente(e['message']);
@@ -1425,6 +1427,7 @@ class _Chat extends State<Chat> {
     // Animación por palabras: solo mensajes nuevos, propios o recibidos
     for (final x in mensajes) {
       if (x is! Map || !_animados.add('${x['id'] ?? x['created_at']}') || primera) continue;
+      if (x['file'] == null && x['from'] != yo && (divertido.p.getBool('lector') ?? false)) leer('${x['text'] ?? ''}');
       if (x['file'] == null && ahora - (x['created_at'] as int) < 60 * 1000) animarTexto(context, '${x['text'] ?? ''}');
     }
   }
@@ -2084,8 +2087,9 @@ class _Chat extends State<Chat> {
         DateTime.now().millisecondsSinceEpoch - (m['created_at'] as int) < 24 * 3600 * 1000;
     final accion = await showModalBottomSheet<String>(
       context: context,
+      isScrollControlled: true,
       builder: (c) => SafeArea(
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
+        child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
           if (!borrado)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 8),
@@ -2105,6 +2109,8 @@ class _Chat extends State<Chat> {
               onTap: () => Navigator.pop(c, 'fijar'),
             ),
           if (t.isNotEmpty) ListTile(leading: const Icon(Icons.copy), title: const Text('Copiar texto'), onTap: () => Navigator.pop(c, 'copiar')),
+          if (t.isNotEmpty && !borrado) ListTile(leading: const Icon(Icons.volume_up), title: const Text('Leer en voz alta'), onTap: () => Navigator.pop(c, 'leer')),
+          if (!borrado) ListTile(leading: const Icon(Icons.bookmark_add), title: const Text('Guardar para después'), onTap: () => Navigator.pop(c, 'guardar')),
           if (puedeEditar) ListTile(leading: const Icon(Icons.edit), title: const Text('Editar'), onTap: () => Navigator.pop(c, 'editar')),
           if (mio && !borrado)
             ListTile(
@@ -2112,11 +2118,15 @@ class _Chat extends State<Chat> {
               title: const Text('Eliminar para todos'),
               onTap: () => Navigator.pop(c, 'eliminar'),
             ),
-        ]),
+        ])),
       ),
     );
     if (accion == null || !mounted) return;
-    if (accion.startsWith('emoji:')) {
+    if (accion == 'leer') {
+      leer(t);
+    } else if (accion == 'guardar') {
+      await guardarParaDespues(context, m);
+    } else if (accion.startsWith('emoji:')) {
       reaccionar(m, accion.substring(6));
     } else if (accion == 'responder') {
       setState(() {

@@ -1,6 +1,7 @@
 // Centro de funciones: todo lo nuevo en una sola pantalla, ordenado por grupos.
 import 'package:flutter/material.dart';
 import 'album.dart';
+import 'ayudas.dart';
 import 'casa.dart';
 import 'divertido.dart';
 import 'estado.dart';
@@ -48,8 +49,8 @@ final _grupos = <String, List<_F>>{
     _F('Foto a pegatina', Icons.content_cut, () => const Pegatina()),
     const _F('Fondo vivo', Icons.wb_twilight),
     const _F('Mensajes programados', Icons.schedule_send),
-    const _F('Guardar para después', Icons.bookmark),
-    const _F('Lector en voz alta', Icons.volume_up),
+    _F('Guardar para después', Icons.bookmark, () => const Guardados()),
+    _F('Lector en voz alta', Icons.volume_up, () => const Lector()),
   ],
   'Documentos y dinero': [
     const _F('Escáner a PDF', Icons.document_scanner),
