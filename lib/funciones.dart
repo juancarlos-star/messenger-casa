@@ -7,6 +7,7 @@ import 'casa.dart';
 import 'divertido.dart';
 import 'familia.dart';
 import 'fondo_vivo.dart';
+import 'guino_propio.dart';
 import 'estado.dart';
 import 'juntos.dart';
 import 'llegada.dart';
@@ -49,7 +50,7 @@ final _grupos = <String, List<_F>>{
     _F('Buscar en audios', Icons.manage_search, () => const BuscarAudios()),
   ],
   'Chat y diversión': [
-    const _F('Fábrica de guiños', Icons.auto_fix_high),
+    _F('Fábrica de guiños', Icons.auto_fix_high, () => const Fabrica()),
     _F('Palabras con animación', Icons.celebration, () => const Palabras()),
     _F('Voces divertidas', Icons.record_voice_over, () => const VocesDivertidas()),
     _F('Foto a pegatina', Icons.content_cut, () => const Pegatina()),

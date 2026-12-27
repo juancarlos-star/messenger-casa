@@ -13,6 +13,7 @@ import 'funciones.dart';
 import 'gifs.dart';
 import 'duracion.dart';
 import 'fondo_vivo.dart';
+import 'guino_propio.dart';
 import 'divertido.dart';
 import 'sos.dart';
 import 'divertido.dart' as divertido;
@@ -1432,6 +1433,9 @@ class _Chat extends State<Chat> {
     for (final x in mensajes) {
       if (x is! Map || !_animados.add('${x['id'] ?? x['created_at']}') || primera) continue;
       if (x['file'] == null && x['from'] != yo && (divertido.p.getBool('lector') ?? false)) leer('${x['text'] ?? ''}');
+      if (x['file'] != null && '${x['file']['name']}'.endsWith('.guino') && x['from'] != yo && ahora - (x['created_at'] as int) < 60 * 1000) {
+        verGuinoPropio(context, x['file'] as Map);
+      }
       if (x['file'] == null && ahora - (x['created_at'] as int) < 60 * 1000) animarTexto(context, '${x['text'] ?? ''}');
     }
   }
@@ -2115,6 +2119,8 @@ class _Chat extends State<Chat> {
           if (t.isNotEmpty) ListTile(leading: const Icon(Icons.copy), title: const Text('Copiar texto'), onTap: () => Navigator.pop(c, 'copiar')),
           if (!borrado && t.startsWith('⏰ Recordatorio:') && m['from'] != yo)
             ListTile(leading: const Icon(Icons.check_circle, color: Colors.green), title: const Text('Marcar como hecho'), onTap: () => Navigator.pop(c, 'hecho')),
+          if (!borrado && m['file'] != null && '${m['file']['name']}'.endsWith('.guino'))
+            ListTile(leading: const Icon(Icons.auto_fix_high), title: const Text('Ver guiño'), onTap: () => Navigator.pop(c, 'guino')),
           if (t.isNotEmpty && !borrado) ListTile(leading: const Icon(Icons.volume_up), title: const Text('Leer en voz alta'), onTap: () => Navigator.pop(c, 'leer')),
           if (!borrado) ListTile(leading: const Icon(Icons.bookmark_add), title: const Text('Guardar para después'), onTap: () => Navigator.pop(c, 'guardar')),
           if (puedeEditar) ListTile(leading: const Icon(Icons.edit), title: const Text('Editar'), onTap: () => Navigator.pop(c, 'editar')),
@@ -2128,7 +2134,9 @@ class _Chat extends State<Chat> {
       ),
     );
     if (accion == null || !mounted) return;
-    if (accion == 'hecho') {
+    if (accion == 'guino') {
+      await verGuinoPropio(context, m['file'] as Map);
+    } else if (accion == 'hecho') {
       try {
         await api('POST', 'messages/$otro', {'text': '✅ Hecho: ${t.substring('⏰ Recordatorio:'.length).trim()}'});
         await cargar();
