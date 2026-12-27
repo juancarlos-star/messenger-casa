@@ -13,6 +13,7 @@ import 'funciones.dart';
 import 'gifs.dart';
 import 'duracion.dart';
 import 'divertido.dart';
+import 'sos.dart';
 import 'divertido.dart' as divertido;
 import 'guinos.dart';
 import 'invitar.dart';
@@ -226,6 +227,7 @@ Future<void> main() async {
   eventos.stream.listen((e) {
     if (e['type'] == 'message' && !eventoEsGuino(e)) {
       emergente(e['message']);
+      if ('${e['message']['text']}'.startsWith(marcaSos)) alarmaSos();
     }
     if (e['type'] == 'buzz') sonarZumbido();
   });

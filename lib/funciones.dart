@@ -7,6 +7,7 @@ import 'divertido.dart';
 import 'estado.dart';
 import 'llegada.dart';
 import 'mas.dart';
+import 'sos.dart';
 import 'main.dart' show aviso;
 import 'notas.dart';
 import 'recuerdos.dart';
@@ -25,7 +26,7 @@ final _grupos = <String, List<_F>>{
     _F('Álbum familiar', Icons.photo_album, () => const Album()),
   ],
   'Familia y seguridad': [
-    _F('Botón SOS', Icons.sos),
+    _F('Botón SOS', Icons.sos, () => const Sos()),
     _F('Ya llegué', Icons.where_to_vote, () => const YaLlegue()),
     _F('Batería del otro', Icons.battery_std, () => const Bateria()),
     _F('Horario semanal', Icons.calendar_view_week),
