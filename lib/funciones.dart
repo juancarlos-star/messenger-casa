@@ -5,6 +5,7 @@ import 'ayudas.dart';
 import 'buscar_audios.dart';
 import 'casa.dart';
 import 'divertido.dart';
+import 'familia.dart';
 import 'estado.dart';
 import 'llegada.dart';
 import 'mas.dart';
@@ -31,7 +32,7 @@ final _grupos = <String, List<_F>>{
     _F('Botón SOS', Icons.sos, () => const Sos()),
     _F('Ya llegué', Icons.where_to_vote, () => const YaLlegue()),
     _F('Batería del otro', Icons.battery_std, () => const Bateria()),
-    _F('Horario semanal', Icons.calendar_view_week),
+    _F('Horario semanal', Icons.calendar_view_week, () => const Horario()),
     _F('Recordatorios para el otro', Icons.notification_add, () => const Programar(recordatorio: true)),
   ],
   'Hacer juntos': [
@@ -57,7 +58,7 @@ final _grupos = <String, List<_F>>{
   ],
   'Documentos y dinero': [
     const _F('Escáner a PDF', Icons.document_scanner),
-    const _F('Carpeta de documentos', Icons.folder_shared),
+    _F('Carpeta de documentos', Icons.folder_shared, () => const Documentos()),
     _F('Paga y ahorro', Icons.savings, () => const Paga()),
   ],
   'Mi NAS': [
