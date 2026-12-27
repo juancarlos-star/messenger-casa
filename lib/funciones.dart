@@ -7,6 +7,7 @@ import 'divertido.dart';
 import 'estado.dart';
 import 'llegada.dart';
 import 'mas.dart';
+import 'programar.dart';
 import 'sos.dart';
 import 'main.dart' show aviso;
 import 'notas.dart';
@@ -39,9 +40,9 @@ final _grupos = <String, List<_F>>{
     _F('Cuenta atrás', Icons.hourglass_bottom, () => const CuentaAtras()),
   ],
   'Recuerdos': [
-    _F('Cápsula del tiempo', Icons.lock_clock),
+    _F('Cápsula del tiempo', Icons.lock_clock, () => const Programar(capsula: true)),
     _F('Tal día como hoy', Icons.history, () => const TalDia()),
-    _F('Buscar en audios', Icons.manage_search),
+    const _F('Buscar en audios', Icons.manage_search),
   ],
   'Chat y diversión': [
     const _F('Fábrica de guiños', Icons.auto_fix_high),
@@ -49,7 +50,7 @@ final _grupos = <String, List<_F>>{
     _F('Voces divertidas', Icons.record_voice_over, () => const VocesDivertidas()),
     _F('Foto a pegatina', Icons.content_cut, () => const Pegatina()),
     const _F('Fondo vivo', Icons.wb_twilight),
-    const _F('Mensajes programados', Icons.schedule_send),
+    _F('Mensajes programados', Icons.schedule_send, () => const Programar()),
     _F('Guardar para después', Icons.bookmark, () => const Guardados()),
     _F('Lector en voz alta', Icons.volume_up, () => const Lector()),
   ],
