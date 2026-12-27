@@ -28,6 +28,7 @@ class _F {
   const _F(this.nombre, this.icono, [this.abrir]);
 }
 
+// El orden de los grupos coincide con las imágenes mf_barra0..6
 final _grupos = <String, List<_F>>{
   'Mis cosas': [
     _F('Mis notas', Icons.note_alt, () => const Notas()),
@@ -73,42 +74,121 @@ final _grupos = <String, List<_F>>{
   ],
 };
 
-class Funciones extends StatelessWidget {
+const _azul = Color(0xFF062A78);
+const _img = 'assets/imagenes/';
+
+// "Álbum familiar" -> mf_album_familiar.png
+String _icono(String nombre) {
+  var n = nombre.toLowerCase().replaceAll(' ', '_');
+  const tildes = {'á': 'a', 'é': 'e', 'í': 'i', 'ó': 'o', 'ú': 'u', 'ñ': 'n'};
+  tildes.forEach((con, sin) => n = n.replaceAll(con, sin));
+  return '${_img}mf_$n.png';
+}
+
+class Funciones extends StatefulWidget {
   const Funciones({super.key});
-
-  Widget _boton(BuildContext c, _F f) => SizedBox(
-        width: 100,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(12),
-          onTap: () => f.abrir == null
-              ? aviso(c, '${f.nombre}: estará activa en una próxima versión')
-              : Navigator.push(c, MaterialPageRoute(builder: (_) => f.abrir!())),
-          child: Padding(
-            padding: const EdgeInsets.all(6),
-            child: Opacity(
-              opacity: f.abrir == null ? .45 : 1,
-              child: Column(children: [
-                Icon(f.icono, size: 34, color: const Color(0xFF1565C0)),
-                const SizedBox(height: 4),
-                Text(f.nombre, textAlign: TextAlign.center, style: const TextStyle(fontSize: 12)),
-              ]),
-            ),
-          ),
-        ),
-      );
-
   @override
-  Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('Más funciones')),
-        body: SafeArea(
-          child: ListView(children: [
-            for (final g in _grupos.entries)
-              ExpansionTile(
-                title: Text(g.key, style: const TextStyle(fontWeight: FontWeight.bold)),
-                initiallyExpanded: g.key == 'Mis cosas',
-                children: [Wrap(children: [for (final f in g.value) _boton(context, f)])],
-              ),
+  State<Funciones> createState() => _Funciones();
+}
+
+class _Funciones extends State<Funciones> {
+  final abiertos = <int>{0}; // "Mis cosas" empieza desplegado
+
+  Widget _boton(BuildContext c, _F f) => InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: () => f.abrir == null
+            ? aviso(c, '${f.nombre}: estará activa en una próxima versión')
+            : Navigator.push(c, MaterialPageRoute(builder: (_) => f.abrir!())),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 2),
+          child: Column(children: [
+            Image.asset(_icono(f.nombre), width: 58, height: 58),
+            const SizedBox(height: 4),
+            Text(f.nombre, textAlign: TextAlign.center, style: const TextStyle(fontSize: 12.5, height: 1.15, color: _azul)),
           ]),
         ),
       );
+
+  // Un apartado: barra con la flechita y, al desplegar, el panel con sus iconos.
+  // s = escala respecto a la imagen original (416 px de ancho)
+  Widget _apartado(BuildContext context, int i, List<_F> funciones, double s) {
+    final abierto = abiertos.contains(i);
+    return Padding(
+      padding: EdgeInsets.only(bottom: 7 * s),
+      child: Column(children: [
+        GestureDetector(
+          onTap: () => setState(() => abierto ? abiertos.remove(i) : abiertos.add(i)),
+          child: ClipRRect(
+            borderRadius: BorderRadius.vertical(bottom: Radius.circular(abierto ? 0 : 10 * s)),
+            child: Stack(children: [
+              Image.asset('${_img}mf_barra$i.png', width: double.infinity, fit: BoxFit.fitWidth),
+              Positioned(
+                right: 6 * s,
+                top: 0,
+                bottom: 0,
+                child: AnimatedRotation(
+                  turns: abierto ? 0 : .5,
+                  duration: const Duration(milliseconds: 250),
+                  child: Icon(Icons.keyboard_arrow_up_rounded, size: 28 * s, color: _azul),
+                ),
+              ),
+            ]),
+          ),
+        ),
+        AnimatedSize(
+          duration: const Duration(milliseconds: 250),
+          curve: Curves.easeInOut,
+          alignment: Alignment.topCenter,
+          child: !abierto
+              ? const SizedBox(width: double.infinity)
+              : Stack(children: [
+                  Positioned.fill(child: Image.asset('${_img}mf_cuerpo$i.png', fit: BoxFit.fill)),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
+                    child: LayoutBuilder(
+                      builder: (c, medidas) => Wrap(children: [
+                        for (final f in funciones) SizedBox(width: medidas.maxWidth / 3, child: _boton(context, f)),
+                      ]),
+                    ),
+                  ),
+                ]),
+        ),
+      ]),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final grupos = _grupos.values.toList();
+    return Scaffold(
+      backgroundColor: const Color(0xFF00B3F8),
+      body: SafeArea(
+        child: LayoutBuilder(builder: (context, medidas) {
+          final s = medidas.maxWidth / 436;
+          return Column(children: [
+            // La cabecera dibujada, con su botón de cerrar
+            Stack(children: [
+              Image.asset('${_img}mf_cabecera.png', width: medidas.maxWidth, fit: BoxFit.fitWidth),
+              Positioned(
+                right: 0,
+                top: 0,
+                width: 50 * s,
+                height: 44 * s,
+                child: Semantics(
+                  button: true,
+                  label: 'Cerrar',
+                  child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: () => Navigator.pop(context)),
+                ),
+              ),
+            ]),
+            Expanded(
+              child: ListView(padding: EdgeInsets.fromLTRB(10 * s, 8 * s, 10 * s, 4), children: [
+                for (var i = 0; i < grupos.length; i++) _apartado(context, i, grupos[i], s),
+              ]),
+            ),
+          ]);
+        }),
+      ),
+    );
+  }
 }
