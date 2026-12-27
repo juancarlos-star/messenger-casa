@@ -146,9 +146,13 @@ class _Funciones extends State<Funciones> {
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
                     child: LayoutBuilder(
-                      builder: (c, medidas) => Wrap(children: [
-                        for (final f in funciones) SizedBox(width: medidas.maxWidth / 3, child: _boton(context, f)),
-                      ]),
+                      // El ancho completo, aunque el apartado tenga solo dos iconos
+                      builder: (c, medidas) => SizedBox(
+                        width: medidas.maxWidth,
+                        child: Wrap(children: [
+                          for (final f in funciones) SizedBox(width: medidas.maxWidth / 3, child: _boton(context, f)),
+                        ]),
+                      ),
                     ),
                   ),
                 ]),
