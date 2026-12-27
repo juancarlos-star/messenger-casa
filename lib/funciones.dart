@@ -4,7 +4,9 @@ import 'album.dart';
 import 'ayudas.dart';
 import 'buscar_audios.dart';
 import 'casa.dart';
+import 'copia_fotos.dart';
 import 'divertido.dart';
+import 'escaner.dart';
 import 'familia.dart';
 import 'fondo_vivo.dart';
 import 'guino_propio.dart';
@@ -61,12 +63,12 @@ final _grupos = <String, List<_F>>{
     _F('Lector en voz alta', Icons.volume_up, () => const Lector()),
   ],
   'Documentos y dinero': [
-    const _F('Escáner a PDF', Icons.document_scanner),
+    _F('Escáner a PDF', Icons.document_scanner, () => const Escaner()),
     _F('Carpeta de documentos', Icons.folder_shared, () => const Documentos()),
     _F('Paga y ahorro', Icons.savings, () => const Paga()),
   ],
   'Mi NAS': [
-    _F('Copia de fotos y videos', Icons.backup),
+    _F('Copia de fotos y videos', Icons.backup, () => const CopiaFotos()),
     _F('Estado del NAS', Icons.monitor_heart, () => const EstadoNas()),
   ],
 };
