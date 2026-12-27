@@ -228,6 +228,7 @@ Future<void> main() async {
     if (e['type'] == 'message' && !eventoEsGuino(e)) {
       emergente(e['message']);
       if ('${e['message']['text']}'.startsWith(marcaSos)) alarmaSos();
+      if ('${e['message']['text']}'.startsWith('⏰ Recordatorio:')) sonarZumbido();
     }
     if (e['type'] == 'buzz') sonarZumbido();
   });
@@ -2111,6 +2112,8 @@ class _Chat extends State<Chat> {
               onTap: () => Navigator.pop(c, 'fijar'),
             ),
           if (t.isNotEmpty) ListTile(leading: const Icon(Icons.copy), title: const Text('Copiar texto'), onTap: () => Navigator.pop(c, 'copiar')),
+          if (!borrado && t.startsWith('⏰ Recordatorio:') && m['from'] != yo)
+            ListTile(leading: const Icon(Icons.check_circle, color: Colors.green), title: const Text('Marcar como hecho'), onTap: () => Navigator.pop(c, 'hecho')),
           if (t.isNotEmpty && !borrado) ListTile(leading: const Icon(Icons.volume_up), title: const Text('Leer en voz alta'), onTap: () => Navigator.pop(c, 'leer')),
           if (!borrado) ListTile(leading: const Icon(Icons.bookmark_add), title: const Text('Guardar para después'), onTap: () => Navigator.pop(c, 'guardar')),
           if (puedeEditar) ListTile(leading: const Icon(Icons.edit), title: const Text('Editar'), onTap: () => Navigator.pop(c, 'editar')),
@@ -2124,7 +2127,14 @@ class _Chat extends State<Chat> {
       ),
     );
     if (accion == null || !mounted) return;
-    if (accion == 'leer') {
+    if (accion == 'hecho') {
+      try {
+        await api('POST', 'messages/$otro', {'text': '✅ Hecho: ${t.substring('⏰ Recordatorio:'.length).trim()}'});
+        await cargar();
+      } catch (e) {
+        if (mounted) aviso(context, e);
+      }
+    } else if (accion == 'leer') {
       leer(t);
     } else if (accion == 'guardar') {
       await guardarParaDespues(context, m);

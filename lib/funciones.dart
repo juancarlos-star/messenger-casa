@@ -31,7 +31,7 @@ final _grupos = <String, List<_F>>{
     _F('Ya llegué', Icons.where_to_vote, () => const YaLlegue()),
     _F('Batería del otro', Icons.battery_std, () => const Bateria()),
     _F('Horario semanal', Icons.calendar_view_week),
-    _F('Recordatorios para el otro', Icons.notification_add),
+    _F('Recordatorios para el otro', Icons.notification_add, () => const Programar(recordatorio: true)),
   ],
   'Hacer juntos': [
     _F('Ver juntos', Icons.live_tv),

@@ -4,8 +4,8 @@ import 'package:image_picker/image_picker.dart';
 import 'main.dart';
 
 class Programar extends StatefulWidget {
-  final bool capsula;
-  const Programar({super.key, this.capsula = false});
+  final bool capsula, recordatorio;
+  const Programar({super.key, this.capsula = false, this.recordatorio = false});
   @override
   State<Programar> createState() => _Programar();
 }
@@ -64,7 +64,11 @@ class _Programar extends State<Programar> {
     if (!d.isAfter(DateTime.now())) return aviso(context, 'Elige una hora futura.');
     setState(() => enviando = true);
     try {
-      final t = widget.capsula ? '🕰️ Cápsula del tiempo\n${texto.text.trim()}' : texto.text.trim();
+      final t = widget.capsula
+          ? '🕰️ Cápsula del tiempo\n${texto.text.trim()}'
+          : widget.recordatorio
+              ? '⏰ Recordatorio: ${texto.text.trim()}'
+              : texto.text.trim();
       final datos = {'text': t, 'cuando': '${d.millisecondsSinceEpoch}'};
       final a = archivo;
       if (a == null) {
@@ -86,7 +90,7 @@ class _Programar extends State<Programar> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: Text(widget.capsula ? 'Cápsula del tiempo' : 'Mensajes programados')),
+        appBar: AppBar(title: Text(widget.capsula ? 'Cápsula del tiempo' : widget.recordatorio ? 'Recordatorios para el otro' : 'Mensajes programados')),
         body: SafeArea(
           child: ListView(padding: const EdgeInsets.all(16), children: [
             Wrap(spacing: 8, children: [
@@ -98,7 +102,7 @@ class _Programar extends State<Programar> {
                 ),
             ]),
             TextField(controller: texto, maxLines: 3, decoration: const InputDecoration(labelText: 'Mensaje')),
-            Wrap(spacing: 8, children: [
+            if (!widget.recordatorio) Wrap(spacing: 8, children: [
               TextButton.icon(onPressed: () => adjuntar(false), icon: const Icon(Icons.photo), label: const Text('Foto')),
               TextButton.icon(onPressed: () => adjuntar(true), icon: const Icon(Icons.videocam), label: const Text('Vídeo')),
               if (archivo != null) InputChip(label: const Text('Archivo adjunto'), onDeleted: () => setState(() => archivo = null)),
@@ -115,7 +119,7 @@ class _Programar extends State<Programar> {
                     child: Text(anos == 1 ? 'Dentro de 1 año' : 'Dentro de $anos años'),
                   ),
               ]),
-            FilledButton(onPressed: enviando ? null : guardar, child: Text(widget.capsula ? 'Cerrar la cápsula' : 'Programar')),
+            FilledButton(onPressed: enviando ? null : guardar, child: Text(widget.capsula ? 'Cerrar la cápsula' : widget.recordatorio ? 'Crear recordatorio' : 'Programar')),
             const Divider(),
             const Text('Pendientes de enviar'),
             for (final m in pendientes)
