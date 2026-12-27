@@ -9,6 +9,7 @@ import 'llamada_grupo.dart';
 import 'juegos.dart';
 import 'main.dart';
 import 'permisos.dart';
+import 'pizarra.dart';
 
 final nav = GlobalKey<NavigatorState>();
 final candidatos = <Map>[];
@@ -200,6 +201,8 @@ class _Llamada extends State<Llamada> with WidgetsBindingObserver {
   bool ocupadoGrab = false;
   MediaStream? pantalla; // mientras se comparte la pantalla
   bool ocupadoPantalla = false, pipPuesto = false;
+  late final pizarra = DatosPizarra(widget.para);
+  bool verPizarra = false;
 
   void cambioPip() {
     if (mounted) setState(() {});
@@ -291,6 +294,12 @@ class _Llamada extends State<Llamada> with WidgetsBindingObserver {
       if (e['type'] != 'signal' || e['from'] != widget.para) return;
       final d = e['data'] as Map;
       if (d['k'] == 'end') colgar(false);
+      if (d['k'] == 'pizarra' && widget.video && pizarra.recibir(d) && !verPizarra && mounted) {
+        setState(() {
+          verPizarra = true; // se abre sola cuando el otro empieza a dibujar
+          oculto = false;
+        });
+      }
       if (d['k'] == 'mover') pasarAGrupo('${d['g']}', widget.nombre);
       if (d['k'] == 'answer') {
         limite?.cancel();
@@ -495,6 +504,7 @@ class _Llamada extends State<Llamada> with WidgetsBindingObserver {
     soltar();
     local.dispose();
     remoto.dispose();
+    pizarra.dispose();
     super.dispose();
   }
 
@@ -513,11 +523,12 @@ class _Llamada extends State<Llamada> with WidgetsBindingObserver {
         backgroundColor: const Color(0xFF0D2B4E),
         body: GestureDetector(
           behavior: HitTestBehavior.opaque,
-          onDoubleTap: () => setState(() => oculto = !oculto),
+          onDoubleTap: verPizarra ? null : () => setState(() => oculto = !oculto),
           child: SafeArea(
           child: Stack(children: [
             if (widget.video) Positioned.fill(child: RTCVideoView(remoto)),
             if (widget.video && medios != null) Positioned(right: 12, top: 34, width: 100, height: 140, child: RTCVideoView(local, mirror: pantalla == null)),
+            if (verPizarra) Positioned(left: 8, right: 8, top: 70, bottom: 170, child: Pizarra(pizarra)),
             Positioned(left: 16, top: 16, child: Text('${widget.nombre}\n$estado', style: const TextStyle(color: Colors.white, fontSize: 18))),
             if (grabacion != null)
               Positioned(right: 8, top: 8, child: Visibility(visible: !oculto, maintainState: true, child: const MarcaRec())),
@@ -544,6 +555,8 @@ class _Llamada extends State<Llamada> with WidgetsBindingObserver {
                   }),
                 if (!entrante && widget.video && estado == 'Conectado')
                   boton(pantalla != null ? Icons.stop_screen_share : Icons.screen_share, pantalla != null ? Colors.orange : Colors.blueGrey, compartirPantalla),
+                if (!entrante && widget.video && estado == 'Conectado')
+                  boton(Icons.draw, verPizarra ? Colors.orange : Colors.blueGrey, () => setState(() => verPizarra = !verPizarra)),
                 if (!entrante && estado == 'Conectado' && puedeGrabar(widget.para))
                   boton(grabacion != null ? Icons.stop : Icons.fiber_manual_record, grabacion != null ? Colors.red.shade900 : Colors.blueGrey, grabar),
                 if (!entrante && estado == 'Conectado') boton(Icons.person_add, Colors.blue, agregar),

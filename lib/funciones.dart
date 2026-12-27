@@ -16,6 +16,7 @@ import 'programar.dart';
 import 'sos.dart';
 import 'main.dart' show aviso;
 import 'notas.dart';
+import 'pizarra.dart';
 import 'recuerdos.dart';
 
 class _F {
@@ -41,7 +42,7 @@ final _grupos = <String, List<_F>>{
   'Hacer juntos': [
     _F('Ver juntos', Icons.live_tv, () => const Juntos()),
     _F('Música a la vez', Icons.headphones, () => const Juntos(musica: true)),
-    const _F('Pizarra en directo', Icons.draw),
+    _F('Pizarra en directo', Icons.draw, () => const AyudaPizarra()),
     _F('Cuenta atrás', Icons.hourglass_bottom, () => const CuentaAtras()),
   ],
   'Recuerdos': [
