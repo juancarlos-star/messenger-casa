@@ -6,6 +6,7 @@ import 'buscar_audios.dart';
 import 'casa.dart';
 import 'divertido.dart';
 import 'familia.dart';
+import 'fondo_vivo.dart';
 import 'estado.dart';
 import 'juntos.dart';
 import 'llegada.dart';
@@ -52,7 +53,7 @@ final _grupos = <String, List<_F>>{
     _F('Palabras con animación', Icons.celebration, () => const Palabras()),
     _F('Voces divertidas', Icons.record_voice_over, () => const VocesDivertidas()),
     _F('Foto a pegatina', Icons.content_cut, () => const Pegatina()),
-    const _F('Fondo vivo', Icons.wb_twilight),
+    _F('Fondo vivo', Icons.wb_twilight, () => const AjustesFondo()),
     _F('Mensajes programados', Icons.schedule_send, () => const Programar()),
     _F('Guardar para después', Icons.bookmark, () => const Guardados()),
     _F('Lector en voz alta', Icons.volume_up, () => const Lector()),

@@ -12,6 +12,7 @@ import 'fuentes.dart';
 import 'funciones.dart';
 import 'gifs.dart';
 import 'duracion.dart';
+import 'fondo_vivo.dart';
 import 'divertido.dart';
 import 'sos.dart';
 import 'divertido.dart' as divertido;
@@ -3025,7 +3026,7 @@ class _Chat extends State<Chat> {
                     if (off && !esGrupo) Container(color: const Color(0xFFFFF8C6), padding: const EdgeInsets.all(4),
                         child: Text('$nombre está desconectado. Verá tus mensajes cuando se conecte.', style: const TextStyle(fontSize: 12))),
                     if (fijados.isNotEmpty) bannerFijado(),
-                    Expanded(child: conversacion(todos)),
+                    Expanded(child: FondoVivo(de: otro, child: conversacion(todos))),
                   ]),
                 ),
                 Positioned(left: 694 * s, width: 34 * s, top: 194 * s, bottom: 306 * s, child: barraScroll(s)),
