@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 import 'album.dart';
 import 'ayudas.dart';
+import 'buscar_audios.dart';
 import 'casa.dart';
 import 'divertido.dart';
 import 'estado.dart';
@@ -42,7 +43,7 @@ final _grupos = <String, List<_F>>{
   'Recuerdos': [
     _F('Cápsula del tiempo', Icons.lock_clock, () => const Programar(capsula: true)),
     _F('Tal día como hoy', Icons.history, () => const TalDia()),
-    const _F('Buscar en audios', Icons.manage_search),
+    _F('Buscar en audios', Icons.manage_search, () => const BuscarAudios()),
   ],
   'Chat y diversión': [
     const _F('Fábrica de guiños', Icons.auto_fix_high),
