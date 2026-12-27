@@ -7,6 +7,7 @@ import 'casa.dart';
 import 'divertido.dart';
 import 'familia.dart';
 import 'estado.dart';
+import 'juntos.dart';
 import 'llegada.dart';
 import 'mas.dart';
 import 'programar.dart';
@@ -36,9 +37,9 @@ final _grupos = <String, List<_F>>{
     _F('Recordatorios para el otro', Icons.notification_add, () => const Programar(recordatorio: true)),
   ],
   'Hacer juntos': [
-    _F('Ver juntos', Icons.live_tv),
-    _F('Música a la vez', Icons.headphones),
-    _F('Pizarra en directo', Icons.draw),
+    _F('Ver juntos', Icons.live_tv, () => const Juntos()),
+    _F('Música a la vez', Icons.headphones, () => const Juntos(musica: true)),
+    const _F('Pizarra en directo', Icons.draw),
     _F('Cuenta atrás', Icons.hourglass_bottom, () => const CuentaAtras()),
   ],
   'Recuerdos': [
