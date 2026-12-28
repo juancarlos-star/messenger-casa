@@ -888,10 +888,11 @@ class TarjetaActivity : Activity() {
 // Recibe el aviso de Google aunque la app esté cerrada
 class ReceptorEmergente : BroadcastReceiver() {
     override fun onReceive(c: Context, i: Intent) {
-        if (Emergente.appVisible) return
         val titulo = i.getStringExtra("gcm.notification.title") ?: i.getStringExtra("title")
         val texto = i.getStringExtra("gcm.notification.body") ?: i.getStringExtra("body") ?: return
         val app = c.applicationContext
+        Recordatorios.recibir(app, texto)
+        if (Emergente.appVisible) return
         val pendiente = goAsync()
         val t = texto.lowercase()
         if (t.contains("llamada entrante")) {

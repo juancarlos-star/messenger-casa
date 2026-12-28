@@ -57,11 +57,38 @@ object Recordatorios {
         nm.notify(id, 7, n)
     }
 
+    // Recordatorio compartido: 📅[rec id,fin,primero,cada,alarma] texto
+    @Synchronized fun recibir(c: Context, mensaje: String) {
+        val m = Regex("""📅\[rec (\w+),(\w+),(\w+),(\d+),([01])\] ([\s\S]*)""").find(mensaje) ?: return
+        val (id, f, p, n, a, texto) = m.destructured
+        val hechos = prefs(c).getStringSet("recibidos", emptySet())!!
+        if (id in hechos) return
+        val fin = f.toLong(36)
+        val ahora = System.currentTimeMillis()
+        val horas = mutableListOf<Long>()
+        if (n.toInt() > 0) {
+            val cal = java.util.Calendar.getInstance()
+            cal.timeInMillis = p.toLong(36)
+            while (cal.timeInMillis < fin) {
+                if (cal.timeInMillis > ahora) horas.add(cal.timeInMillis)
+                cal.add(java.util.Calendar.DAY_OF_MONTH, n.toInt())
+            }
+        }
+        if (fin > ahora) horas.add(fin)
+        prefs(c).edit().putStringSet("recibidos", hechos + id).commit()
+        if (horas.isEmpty()) return
+        val r = JSONObject().put("id", "c$id").put("texto", texto).put("fin", fin)
+            .put("horas", JSONArray(horas.takeLast(60))).put("alarma", a == "1").put("nuevo", false)
+        cambiar(c, "c$id", r)
+        programar(c, r, true)
+    }
+
     fun canal(c: Context, m: BinaryMessenger) {
         MethodChannel(m, "recordatorios").setMethodCallHandler { l, res ->
             when (l.method) {
                 "lista" -> res.success(todos(c).toString())
                 "guardar" -> { val r = JSONObject(l.arguments as String); cambiar(c, r.getString("id"), r); programar(c, r, true); res.success(null) }
+                "recibir" -> { recibir(c, l.arguments as String); res.success(null) }
                 "borrar", "visto" -> {
                     val id = l.arguments as String
                     buscar(c, id)?.let {
