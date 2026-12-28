@@ -1,4 +1,5 @@
 // Centro de funciones: todo lo nuevo en una sola pantalla, ordenado por grupos.
+import 'calendario.dart';
 import 'package:flutter/material.dart';
 import 'album.dart';
 import 'ayudas.dart';
@@ -39,14 +40,12 @@ final _grupos = <String, List<_F>>{
     _F('Botón SOS', Icons.sos, () => const Sos()),
     _F('Ya llegué', Icons.where_to_vote, () => const YaLlegue()),
     _F('Batería del otro', Icons.battery_std, () => const Bateria()),
-    _F('Horario semanal', Icons.calendar_view_week, () => const Horario()),
-    _F('Recordatorios para el otro', Icons.notification_add, () => const Programar(recordatorio: true)),
   ],
   'Hacer juntos': [
     _F('Ver juntos', Icons.live_tv, () => const Juntos()),
     _F('Música a la vez', Icons.headphones, () => const Juntos(musica: true)),
     _F('Pizarra en directo', Icons.draw, () => const AyudaPizarra()),
-    _F('Cuenta atrás', Icons.hourglass_bottom, () => const CuentaAtras()),
+    _F('Calendario y recordatorios', Icons.calendar_month, () => const Calendario()),
   ],
   'Recuerdos': [
     _F('Cápsula del tiempo', Icons.lock_clock, () => const Programar(capsula: true)),

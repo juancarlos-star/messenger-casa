@@ -26,6 +26,7 @@ import 'llamada.dart';
 import 'llamada_grupo.dart';
 import 'menu_plus.dart';
 import 'perdidas.dart';
+import 'calendario.dart';
 import 'hojas.dart';
 import 'permisos.dart';
 import 'presencia.dart';
@@ -1157,6 +1158,7 @@ class _Contactos extends State<Contactos> {
                       if (yo.toLowerCase() == 'juan') en(150, 239, 122, 56, iconoBiblioteca()),
                       // Llamadas perdidas (con el número de las nuevas)
                       en(yo.toLowerCase() == 'juan' ? 286 : 150, 241, 130, 52, iconoPerdidas()),
+                      en(yo.toLowerCase() == 'juan' ? 430 : 300, 241, 130, 52, IconoRecordatorios(k)),
                       en(92, 323, 524, 53, TextField(
                         onChanged: (v) => setState(() => filtro = v),
                         textAlignVertical: TextAlignVertical.center,
