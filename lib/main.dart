@@ -230,6 +230,7 @@ Future<void> main() async {
   eventos.stream.listen((e) {
     if (e['type'] == 'message' && !eventoEsGuino(e)) {
       emergente(e['message']);
+      if ('${e['message']['text']}'.startsWith('📅[rec ')) canalRec.invokeMethod('recibir', '${e['message']['text']}');
       if ('${e['message']['text']}'.startsWith(marcaSos)) alarmaSos();
       if ('${e['message']['text']}'.startsWith('⏰ Recordatorio:')) sonarZumbido();
     }

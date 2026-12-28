@@ -61,10 +61,12 @@ class _CalendarioState extends State<Calendario> {
     await cargar();
     try {
       if (compartir) {
+        String b(int v) => v.toRadixString(36);
+        final codigo = '📅[rec ${b(DateTime.now().millisecondsSinceEpoch)},${b(fin.millisecondsSinceEpoch)},${b(ult.first)},$cada,${alarma ? 1 : 0}] $t (${_f(fin)})';
+        // Se envía en un minuto; el móvil del otro lo apunta en su calendario
+        final cuando = '${DateTime.now().millisecondsSinceEpoch + 60000}';
         for (final u in para) {
-          for (final h in ult) {
-            await api('POST', 'programados/$u', {'text': '⏰ Recordatorio: $t (${_f(fin)})', 'cuando': '$h'});
-          }
+          await api('POST', 'programados/$u', {'text': codigo, 'cuando': cuando});
         }
       }
       if (mounted) aviso(context, 'Recordatorio guardado.');
