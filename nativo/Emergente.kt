@@ -19,6 +19,7 @@ import android.media.SoundPool
 import android.os.SystemClock
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
@@ -259,14 +260,14 @@ object Emergente {
 
     // Enciende la pantalla aunque el móvil esté dormido o bloqueado
     @Suppress("DEPRECATION")
-    fun despertarPantalla(c: Context) {
+    fun despertarPantalla(c: Context, ms: Long = 30000L) {
         try {
             val pm = c.getSystemService(Context.POWER_SERVICE) as PowerManager
             val w = pm.newWakeLock(
                 PowerManager.FULL_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP or PowerManager.ON_AFTER_RELEASE,
                 "msn:llamada"
             )
-            w.acquire(30000L)
+            w.acquire(ms)
         } catch (_: Exception) {
         }
     }
@@ -581,6 +582,23 @@ object Emergente {
     // Sube desde abajo a la derecha, se queda 2 segundos y vuelve a bajar
     private fun enPantalla(c: Context, imagen: Bitmap, destino: String) {
         if (ventana != null) return // el aviso llegó tarde: la tarjeta de llamada va primero
+        // Una ventana superpuesta queda escondida detrás del bloqueo: ahí hace falta una pantalla propia
+        val bloqueado = try {
+            (c.getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager).isKeyguardLocked ||
+                !(c.getSystemService(Context.POWER_SERVICE) as PowerManager).isInteractive
+        } catch (_: Exception) {
+            false
+        }
+        if (bloqueado) {
+            TarjetaActivity.imagen = imagen
+            TarjetaActivity.destino = destino
+            despertarPantalla(c, 8000L)
+            try {
+                c.startActivity(Intent(c, TarjetaActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            } catch (_: Exception) {
+            }
+            return
+        }
         val wm = c.getSystemService(Context.WINDOW_SERVICE) as WindowManager
         actual?.let { quitar(wm, it) }
         val ancho = (c.resources.displayMetrics.widthPixels * 0.72f).toInt()
@@ -798,6 +816,72 @@ object Timbre {
         try { mp?.release() } catch (_: Exception) {}
         mp = null
         cual = ""
+    }
+}
+
+// La ventanita de un mensaje encima de la pantalla de bloqueo, abajo a la derecha
+class TarjetaActivity : Activity() {
+    companion object {
+        @Volatile var imagen: Bitmap? = null
+        @Volatile var destino = ""
+    }
+
+    private val principal = Handler(Looper.getMainLooper())
+    private val cerrarSola = Runnable { finish() }
+
+    override fun onCreate(estado: Bundle?) {
+        super.onCreate(estado)
+        if (Build.VERSION.SDK_INT >= 27) {
+            setShowWhenLocked(true)
+            setTurnScreenOn(true)
+        }
+        @Suppress("DEPRECATION")
+        window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON or
+            WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        pintar()
+    }
+
+    // Llega otro mensaje mientras la ventanita está puesta
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        pintar()
+    }
+
+    private fun pintar() {
+        val img = imagen ?: return finish()
+        val ancho = (resources.displayMetrics.widthPixels * 0.72f).toInt()
+        val alto = ancho * img.height / img.width
+        val vista = ImageView(this)
+        vista.setImageBitmap(img)
+        vista.scaleType = ImageView.ScaleType.FIT_XY
+        val fondo = FrameLayout(this)
+        fondo.addView(vista, FrameLayout.LayoutParams(ancho, alto, Gravity.BOTTOM or Gravity.END))
+        fondo.setOnClickListener { finish() } // tocar fuera la cierra
+        vista.setOnTouchListener { _, e ->
+            if (e.action == MotionEvent.ACTION_UP) {
+                // La X (arriba a la derecha) solo cierra; el resto abre el chat (Android pedirá desbloquear)
+                if (!(e.x > ancho * 0.83f && e.y < alto * 0.3f)) {
+                    Emergente.pendiente = destino
+                    Emergente.alTocar?.invoke()
+                    if (Build.VERSION.SDK_INT >= 26) {
+                        (getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager).requestDismissKeyguard(this, null)
+                    }
+                    packageManager.getLaunchIntentForPackage(packageName)?.let {
+                        startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    }
+                }
+                finish()
+            }
+            true
+        }
+        setContentView(fondo)
+        principal.removeCallbacks(cerrarSola)
+        principal.postDelayed(cerrarSola, 8000)
+    }
+
+    override fun onDestroy() {
+        principal.removeCallbacks(cerrarSola)
+        super.onDestroy()
     }
 }
 
