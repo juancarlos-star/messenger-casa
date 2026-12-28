@@ -6,6 +6,7 @@ import 'dart:io';
 import 'album.dart';
 import 'ayudas.dart';
 import 'candado.dart';
+import 'cuenta.dart';
 import 'dibujo.dart';
 import 'enlaces.dart';
 import 'fuentes.dart';
@@ -342,6 +343,8 @@ class _Entrar extends State<Entrar> {
       token = r['token'];
       yo = r['user']['username'];
       miNombre = r['user']['display_name'];
+      miAvatar = 0;
+      await cambiarCuenta(yo); // cada cuenta, su configuración
       await olvidarAutoAusente();
       await api('PUT', 'me', {'status': estado});
       final p = await SharedPreferences.getInstance();
