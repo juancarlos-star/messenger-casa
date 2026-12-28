@@ -59,7 +59,7 @@ class _BuscarAudios extends State<BuscarAudios> {
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: const Text('Buscar en audios'), actions: [
-          if (yo.toLowerCase() == 'juan')
+          if (soyDueno)
             TextButton(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const BuscarLlamadas())), child: const Text('Llamadas')),
         ]),
         body: SafeArea(

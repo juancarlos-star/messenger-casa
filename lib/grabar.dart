@@ -9,7 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'main.dart';
 
 // Solo tu cuenta, en cualquier llamada y videollamada
-bool puedeGrabar(String con) => yo.toLowerCase() == 'juan';
+bool puedeGrabar(String con) => soyDueno;
 
 Future<Directory> carpetaApp(String n) => _carpeta(n);
 

@@ -82,7 +82,7 @@ class _LlamadaGrupo extends State<LlamadaGrupo> {
   GrabacionGrupo? grabacion;
   Future<void> cola = Future.value(); // la grabación se empieza y se para de una en una
 
-  bool get soyJuan => yo.toLowerCase() == 'juan';
+  bool get soyJuan => soyDueno;
 
   @override
   void initState() {
@@ -363,7 +363,7 @@ class _LlamadaGrupo extends State<LlamadaGrupo> {
             if (quiereGrabar)
               Align(alignment: Alignment.centerRight, child: Visibility(visible: !oculto, maintainState: true, child: const MarcaRec()))
             else if (grabaOtro)
-              const Text('● Juan está grabando la llamada', style: TextStyle(color: Color(0xFFFF6B5E))),
+              const Text('● Se está grabando la llamada', style: TextStyle(color: Color(0xFFFF6B5E))),
             Expanded(
               child: Stack(children: [
                 Positioned.fill(

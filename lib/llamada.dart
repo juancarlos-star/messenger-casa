@@ -85,7 +85,7 @@ void botonLlamada(bool ok) {
 void quitarVentana() => nativo.invokeMethod('quitarLlamada').catchError((_) => null);
 
 void escucharLlamadas() {
-  if (yo.toLowerCase() == 'juan') subirPendientes();
+  if (soyDueno) subirPendientes();
   WidgetsBinding.instance.addObserver(_ObservadorLlamada());
   eventos.stream.listen((e) async {
     if (e['type'] != 'signal') return;

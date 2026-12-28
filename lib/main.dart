@@ -15,6 +15,7 @@ import 'gifs.dart';
 import 'duracion.dart';
 import 'fondo_vivo.dart';
 import 'guino_propio.dart';
+import 'invitaciones.dart';
 import 'divertido.dart';
 import 'sos.dart';
 import 'divertido.dart' as divertido;
@@ -69,6 +70,8 @@ const emojisLista = ['😀', '😃', '😄', '😁', '😆', '😅', '😂', '�
 
 String token = '', yo = '', miNombre = '', miEstado = 'available';
 int miAvatar = 0;
+// Permiso que da el servidor a la cuenta del dueño (grabaciones e invitaciones de alta)
+bool soyDueno = false;
 final eventos = StreamController<Map<String, dynamic>>.broadcast();
 WebSocketChannel? canal;
 Timer? reintento;
@@ -220,6 +223,7 @@ Future<void> main() async {
   token = p.getString('token') ?? '';
   yo = p.getString('yo') ?? '';
   miNombre = p.getString('nombre') ?? '';
+  soyDueno = p.getBool('dueno') ?? false;
   if (!(p.getBool('auto') ?? true)) token = '';
   await iniciarCandado();
   await iniciarPush();
@@ -344,12 +348,14 @@ class _Entrar extends State<Entrar> {
       yo = r['user']['username'];
       miNombre = r['user']['display_name'];
       miAvatar = 0;
+      soyDueno = r['user']['dueno'] == true;
       await cambiarCuenta(yo); // cada cuenta, su configuración
       await olvidarAutoAusente();
       await api('PUT', 'me', {'status': estado});
       final p = await SharedPreferences.getInstance();
       await p.setString('token', token);
       await p.setString('yo', yo);
+      await p.setBool('dueno', soyDueno);
       await p.setString('nombre', miNombre);
       await p.setString('u', recordarme ? u : '');
       await p.setString('c', recordarClave ? clave.text : '');
@@ -703,6 +709,16 @@ class _Contactos extends State<Contactos> {
           miAvatar = me['avatar'] ?? 0;
         });
       }
+      final dueno = me['dueno'] == true;
+      if (dueno != soyDueno) {
+        soyDueno = dueno;
+        (await SharedPreferences.getInstance()).setBool('dueno', dueno);
+        if (dueno) {
+          subirPendientes();
+          contarGrabaciones();
+        }
+        if (mounted) setState(() {});
+      }
     } catch (e) {
       if (e == 'No autorizado.') {
         salir();
@@ -842,7 +858,7 @@ class _Contactos extends State<Contactos> {
       );
 
   Future<void> contarGrabaciones() async {
-    if (yo.toLowerCase() != 'juan') return;
+    if (!soyDueno) return;
     try {
       final t = await api('GET', 'grabaciones') as List;
       if (mounted) setState(() => nGrab = t.length);
@@ -1159,10 +1175,10 @@ class _Contactos extends State<Contactos> {
                         ]),
                       )),
                       // Biblioteca de grabaciones (solo en tu cuenta)
-                      if (yo.toLowerCase() == 'juan') en(150, 239, 122, 56, iconoBiblioteca()),
+                      if (soyDueno) en(150, 239, 122, 56, iconoBiblioteca()),
                       // Llamadas perdidas (con el número de las nuevas)
-                      en(yo.toLowerCase() == 'juan' ? 286 : 150, 241, 130, 52, iconoPerdidas()),
-                      en(yo.toLowerCase() == 'juan' ? 430 : 300, 241, 130, 52, IconoRecordatorios(k)),
+                      en(soyDueno ? 286 : 150, 241, 130, 52, iconoPerdidas()),
+                      en(soyDueno ? 430 : 300, 241, 130, 52, IconoRecordatorios(k)),
                       en(92, 323, 524, 53, TextField(
                         onChanged: (v) => setState(() => filtro = v),
                         textAlignVertical: TextAlignVertical.center,
@@ -1179,7 +1195,10 @@ class _Contactos extends State<Contactos> {
                           suffixIconConstraints: BoxConstraints(minWidth: 52 * k),
                         ),
                       )),
-                      en(628, 321, 56, 56, boton('ic_agregar.png', pronto)),
+                      en(628, 321, 56, 56, boton('ic_agregar.png', () async {
+                        await Navigator.push(context, MaterialPageRoute(builder: (_) => const Invitaciones()));
+                        cargar();
+                      })),
                       en(692, 321, 56, 56, Tooltip(message: 'Cambiar el orden de las listas', child: boton('ic_vista.png', invertirListas))),
                       Positioned(left: 0, width: 72 * k, top: 402 * k, bottom: 240 * k, child: lateral()),
                       Positioned(
