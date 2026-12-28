@@ -303,10 +303,12 @@ jobs:
           M=android/app/src/main/AndroidManifest.xml
           mkdir -p $R/drawable-nodpi $R/values
           cp nativo/emergente_fondo.png nativo/emergente_usuario.png nativo/aviso_color.png nativo/emergente_llamada.jpg $R/drawable-nodpi/
-          cp nativo/Emergente.kt nativo/LlamadaActivity.kt nativo/RespuestaRapida.kt nativo/Candado.kt nativo/Pantalla.kt nativo/Ubicacion.kt android/app/src/main/kotlin/xyz/jctecnologia/msn_casa/
+          cp nativo/Emergente.kt nativo/LlamadaActivity.kt nativo/RespuestaRapida.kt nativo/Candado.kt nativo/Pantalla.kt nativo/Ubicacion.kt nativo/Recordatorios.kt android/app/src/main/kotlin/xyz/jctecnologia/msn_casa/
           echo '<resources><color name="aviso_verde">#2FA84F</color></resources>' > $R/values/aviso_color.xml
           sed -i 's|<application|<uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>\n    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT"/>\n    <application|' $M
           sed -i 's|</application>|    <receiver android:name=".ReceptorEmergente" android:exported="true" android:permission="com.google.android.c2dm.permission.SEND"><intent-filter android:priority="-10"><action android:name="com.google.android.c2dm.intent.RECEIVE"/></intent-filter></receiver>\n    <receiver android:name=".AccionLlamada" android:exported="false"/>\n    <receiver android:name=".RespuestaRapida" android:exported="false"/>\n    <activity android:name=".LlamadaActivity" android:exported="false" android:theme="@android:style/Theme.Black.NoTitleBar" android:launchMode="singleTask" android:taskAffinity="" android:excludeFromRecents="true" android:showWhenLocked="true" android:turnScreenOn="true"/>\n    <activity android:name=".TarjetaActivity" android:exported="false" android:theme="@android:style/Theme.Translucent.NoTitleBar" android:launchMode="singleInstance" android:taskAffinity="" android:excludeFromRecents="true" android:showWhenLocked="true" android:turnScreenOn="true"/>\n    <meta-data android:name="com.google.firebase.messaging.default_notification_color" android:resource="@color/aviso_verde"/>\n    </application>|' $M
+          python3 nativo/parche.py
+
       - name: Bloquear en vertical
         run: |
           M=android/app/src/main/AndroidManifest.xml
