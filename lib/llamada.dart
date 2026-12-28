@@ -231,7 +231,7 @@ class _Llamada extends State<Llamada> with WidgetsBindingObserver {
       } else {
         ponerPip(false);
         // Orden obligatorio en Android: permiso, servicio y captura
-        if (await sinSonido(() => Helper.requestCapturePermission())) {
+        if (await sinSonido(() => Helper.requestCapturePermission(fullScreenOnly: true))) {
           if (await nativo.invokeMethod('pantalla_iniciar') != true) throw 'Android no lo permitió';
           final nueva = await navigator.mediaDevices.getDisplayMedia({'video': true, 'audio': false});
           final emisor = await emisorVideo();
@@ -241,12 +241,16 @@ class _Llamada extends State<Llamada> with WidgetsBindingObserver {
             await emisor.replaceTrack(nueva.getVideoTracks().first);
             pantalla = nueva;
             local.srcObject = nueva;
+            // Todo lo que se ve en este móvil le llega al otro: se esconden los controles
+            oculto = true;
+            if (mounted) aviso(context, 'Toca dos veces para ver u ocultar los botones');
           }
         }
       }
     } catch (e) {
       final p = pantalla;
       pantalla = null;
+      oculto = false;
       await soltarPantalla(p);
       if (mounted) aviso(context, 'No se pudo compartir la pantalla: $e');
     }
@@ -261,6 +265,7 @@ class _Llamada extends State<Llamada> with WidgetsBindingObserver {
     final emisor = await emisorVideo();
     if (emisor != null && camara.isNotEmpty) await emisor.replaceTrack(camara.first);
     local.srcObject = medios;
+    oculto = false;
     await soltarPantalla(p);
   }
 
@@ -297,7 +302,7 @@ class _Llamada extends State<Llamada> with WidgetsBindingObserver {
       if (d['k'] == 'pizarra' && widget.video && pizarra.recibir(d) && !verPizarra && mounted) {
         setState(() {
           verPizarra = true; // se abre sola cuando el otro empieza a dibujar
-          oculto = false;
+          if (pantalla == null) oculto = false;
         });
       }
       if (d['k'] == 'mover') pasarAGrupo('${d['g']}', widget.nombre);
@@ -523,13 +528,13 @@ class _Llamada extends State<Llamada> with WidgetsBindingObserver {
         backgroundColor: const Color(0xFF0D2B4E),
         body: GestureDetector(
           behavior: HitTestBehavior.opaque,
-          onDoubleTap: verPizarra ? null : () => setState(() => oculto = !oculto),
+          onDoubleTap: verPizarra && pantalla == null ? null : () => setState(() => oculto = !oculto),
           child: SafeArea(
           child: Stack(children: [
             if (widget.video) Positioned.fill(child: RTCVideoView(remoto)),
-            if (widget.video && medios != null) Positioned(right: 12, top: 34, width: 100, height: 140, child: RTCVideoView(local, mirror: pantalla == null)),
+            if (widget.video && medios != null && pantalla == null) Positioned(right: 12, top: 34, width: 100, height: 140, child: RTCVideoView(local, mirror: true)),
             if (verPizarra) Positioned(left: 8, right: 8, top: 70, bottom: 170, child: Pizarra(pizarra)),
-            Positioned(left: 16, top: 16, child: Text('${widget.nombre}\n$estado', style: const TextStyle(color: Colors.white, fontSize: 18))),
+            if (pantalla == null || !oculto) Positioned(left: 16, top: 16, child: Text('${widget.nombre}\n$estado', style: const TextStyle(color: Colors.white, fontSize: 18))),
             if (grabacion != null)
               Positioned(right: 8, top: 8, child: Visibility(visible: !oculto, maintainState: true, child: const MarcaRec())),
             if (entrante || !oculto) Positioned(

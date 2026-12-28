@@ -4,6 +4,14 @@ import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
 import 'main.dart';
 
+/// "Enviado el 27/12/2026 a las 18:05"
+String _enviado(dynamic ms) {
+  if (ms is! int) return '';
+  final d = DateTime.fromMillisecondsSinceEpoch(ms);
+  String dos(int n) => n.toString().padLeft(2, '0');
+  return 'Enviado el ${dos(d.day)}/${dos(d.month)}/${d.year} a las ${dos(d.hour)}:${dos(d.minute)}';
+}
+
 class Juntos extends StatefulWidget {
   final bool musica;
   const Juntos({super.key, this.musica = false});
@@ -130,6 +138,7 @@ class _Juntos extends State<Juntos> {
             ListTile(
               leading: Icon(widget.musica ? Icons.music_note : Icons.movie),
               title: Text('${m['file']['name']}'),
+              subtitle: Text(_enviado(m['created_at'])),
               selected: m['id'] == id,
               onTap: () => mandar(m['id'] as int, 0, true),
             ),
