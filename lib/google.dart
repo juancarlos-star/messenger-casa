@@ -4,11 +4,11 @@ import 'package:google_sign_in/google_sign_in.dart';
 const _web = '1053132677678-momp9s2t1h3v1f22vb6b0537a4phmahk.apps.googleusercontent.com';
 Future<void>? _inicio;
 
-Future<void> _preparar() => _inicio ??= GoogleSignIn.instance.initialize(serverClientId: _web);
+Future<void> prepararGoogle() => _inicio ??= GoogleSignIn.instance.initialize(serverClientId: _web);
 
 // Abre la ventana de Google y devuelve la prueba de identidad para el servidor
 Future<String> tokenGoogle() async {
-  await _preparar();
+  await prepararGoogle();
   final cuenta = await GoogleSignIn.instance.authenticate();
   final t = cuenta.authentication.idToken;
   if (t == null) throw 'Google no devolvió tu identificación.';
@@ -17,7 +17,7 @@ Future<String> tokenGoogle() async {
 
 Future<void> cerrarGoogle() async {
   try {
-    await _preparar();
+    await prepararGoogle();
     await GoogleSignIn.instance.signOut();
   } catch (_) {}
 }

@@ -8,6 +8,7 @@ import 'ayudas.dart';
 import 'candado.dart';
 import 'cuenta.dart';
 import 'google.dart';
+import 'gmail.dart';
 import 'dibujo.dart';
 import 'enlaces.dart';
 import 'fuentes.dart';
@@ -1157,6 +1158,8 @@ class _Contactos extends State<Contactos> {
                       // Llamadas perdidas (con el número de las nuevas)
                       en(soyDueno ? 286 : 150, 241, 130, 52, iconoPerdidas()),
                       en(soyDueno ? 430 : 300, 241, 130, 52, IconoRecordatorios(k)),
+                      // Correos sin leer en Gmail
+                      en(soyDueno ? 575 : 450, 241, 160, 52, IconoGmail(k, () => abrirApp(['com.google.android.gm'], 'https://mail.google.com'))),
                       en(92, 323, 524, 53, TextField(
                         onChanged: (v) => setState(() => filtro = v),
                         textAlignVertical: TextAlignVertical.center,
