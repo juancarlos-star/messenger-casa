@@ -11,7 +11,7 @@ import 'fuentes.dart';
 // lo de la anterior se aparta y se recupera lo de la nueva.
 const _ajustes = [
   'paga', 'paga_meta', 'guardados', 'grabmeta', 'sos_contacto', 'voz', 'lluvia', 'fuente',
-  'negrita', 'cursiva', 'fondo_vivo', 'lector', 'conectadosArriba', 'candado', 'autoAusente', 'gmail',
+  'negrita', 'cursiva', 'fondo_vivo', 'lector', 'conectadosArriba', 'candado', 'autoAusente', 'gmail', 'noticias',
 ];
 const _carpetas = ['notas', 'grabando', 'pendientes'];
 

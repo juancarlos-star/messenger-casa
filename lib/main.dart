@@ -9,6 +9,7 @@ import 'candado.dart';
 import 'cuenta.dart';
 import 'google.dart';
 import 'gmail.dart';
+import 'noticias.dart';
 import 'dibujo.dart';
 import 'enlaces.dart';
 import 'fuentes.dart';
@@ -662,6 +663,8 @@ class _Contactos extends State<Contactos> {
     });
     cargar();
     registrarPush();
+    sincronizarNoticias();
+    escucharAvisosNoticias();
     nativo.setMethodCallHandler((l) async {
       if (l.method == 'abrirChat') abrirPendiente();
       if (l.method == 'botonLlamada') botonLlamada(l.arguments == true);
@@ -1177,22 +1180,41 @@ class _Contactos extends State<Contactos> {
                       en(686, 6, 60, 60, menu()),
                       en(14, 78, 146, 146, foto()),
                       en(176, 76, 560, 150, datos()),
-                      en(20, 237, 180, 60, InkWell(
-                        onTap: abrirSinLeer,
-                        child: Row(children: [
-                          SizedBox(width: 52 * k, height: 52 * k, child: img('ic_mensajes.png')),
-                          SizedBox(width: 8 * k),
-                          Text('($sinLeer)',
-                              style: TextStyle(fontSize: 28 * k, color: const Color(0xFF0B2A47), fontWeight: sinLeer > 0 ? FontWeight.bold : FontWeight.normal)),
-                        ]),
-                      )),
-                      // Biblioteca de grabaciones (solo en tu cuenta)
-                      if (soyDueno) en(150, 239, 122, 56, iconoBiblioteca()),
-                      // Llamadas perdidas (con el número de las nuevas)
-                      en(soyDueno ? 286 : 150, 241, 130, 52, iconoPerdidas()),
-                      en(soyDueno ? 430 : 300, 241, 130, 52, IconoRecordatorios(k)),
-                      // Correos sin leer en Gmail
-                      en(soyDueno ? 575 : 450, 241, 160, 52, IconoGmail(k, () => abrirApp(['com.google.android.gm'], 'https://mail.google.com'))),
+                      // Barra de avisos: los iconos se reparten el ancho
+                      en(20, 237, 716, 60, Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                        SizedBox(
+                          width: 128 * k,
+                          child: InkWell(
+                            onTap: abrirSinLeer,
+                            child: Row(children: [
+                              SizedBox(width: 52 * k, height: 52 * k, child: img('ic_mensajes.png')),
+                              SizedBox(width: 6 * k),
+                              Flexible(
+                                child: Text('($sinLeer)',
+                                    maxLines: 1,
+                                    softWrap: false,
+                                    style: TextStyle(fontSize: 28 * k, color: const Color(0xFF0B2A47), fontWeight: sinLeer > 0 ? FontWeight.bold : FontWeight.normal)),
+                              ),
+                            ]),
+                          ),
+                        ),
+                        // Biblioteca de grabaciones (solo en tu cuenta)
+                        if (soyDueno) SizedBox(width: 126 * k, height: 56 * k, child: iconoBiblioteca()),
+                        // Llamadas perdidas (con el número de las nuevas)
+                        SizedBox(width: 126 * k, height: 52 * k, child: iconoPerdidas()),
+                        SizedBox(width: 126 * k, height: 52 * k, child: IconoRecordatorios(k)),
+                        // Correos sin leer en Gmail
+                        SizedBox(width: 134 * k, height: 52 * k, child: IconoGmail(k, () => abrirApp(['com.google.android.gm'], 'https://mail.google.com'))),
+                        // Noticias
+                        SizedBox(
+                          width: 58 * k,
+                          height: 56 * k,
+                          child: Tooltip(
+                            message: 'Noticias',
+                            child: boton('ic_noticias.png', () => Navigator.push(context, MaterialPageRoute(builder: (_) => const Noticias()))),
+                          ),
+                        ),
+                      ])),
                       en(92, 323, 524, 53, TextField(
                         onChanged: (v) => setState(() => filtro = v),
                         textAlignVertical: TextAlignVertical.center,
