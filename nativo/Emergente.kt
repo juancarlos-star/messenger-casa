@@ -890,6 +890,8 @@ class ReceptorEmergente : BroadcastReceiver() {
     override fun onReceive(c: Context, i: Intent) {
         val titulo = i.getStringExtra("gcm.notification.title") ?: i.getStringExtra("title")
         val texto = i.getStringExtra("gcm.notification.body") ?: i.getStringExtra("body") ?: return
+        // Las noticias salen como aviso normal, no como ventana de chat
+        if (i.getStringExtra("from")?.startsWith("/topics/noticias_") == true) return
         val app = c.applicationContext
         Recordatorios.recibir(app, texto)
         if (Emergente.appVisible) return

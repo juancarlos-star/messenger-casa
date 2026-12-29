@@ -12,3 +12,6 @@ cambia(M, '<application', ''.join(p % x for x in ('USE_EXACT_ALARM', 'RECEIVE_BO
 cambia(M, '</application>', '''    <receiver android:name=".ReceptorRecordatorio" android:exported="false"><intent-filter><action android:name="android.intent.action.BOOT_COMPLETED"/><action android:name="android.intent.action.MY_PACKAGE_REPLACED"/></intent-filter></receiver>
         <activity android:name=".VerRecordatorio" android:exported="false" android:excludeFromRecents="true" android:taskAffinity="" android:theme="@android:style/Theme.Translucent.NoTitleBar"/>
     </application>''')
+# Canal propio para los avisos de noticias (con el sonido normal del móvil)
+cambia(d + 'MainActivity.kt', 'canalLlamadas()',
+    'canalLlamadas()\n        if (Build.VERSION.SDK_INT >= 26) getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel("noticias", "Noticias", NotificationManager.IMPORTANCE_DEFAULT))')
