@@ -7,6 +7,7 @@ import 'album.dart';
 import 'ayudas.dart';
 import 'candado.dart';
 import 'cuenta.dart';
+import 'google.dart';
 import 'dibujo.dart';
 import 'enlaces.dart';
 import 'fuentes.dart';
@@ -314,8 +315,8 @@ class Entrar extends StatefulWidget {
 }
 
 class _Entrar extends State<Entrar> {
-  final usuario = TextEditingController(), clave = TextEditingController(), nombre = TextEditingController(), codigo = TextEditingController();
-  bool ocupado = false, nuevo = false, recordarme = false, recordarClave = false, auto = true;
+  final usuario = TextEditingController(), clave = TextEditingController();
+  bool ocupado = false, recordarme = false, recordarClave = false, auto = true;
   String estado = 'available';
 
   static const _enlace = Color(0xFF0066CC);
@@ -336,39 +337,75 @@ class _Entrar extends State<Entrar> {
     });
   }
 
-  Future<void> entrar() async {
+  // Deja abierta la sesión que ha devuelto el servidor
+  Future<void> _abrir(Map r) async {
+    token = r['token'];
+    yo = r['user']['username'];
+    miNombre = r['user']['display_name'];
+    miAvatar = 0;
+    soyDueno = r['user']['dueno'] == true;
+    await cambiarCuenta(yo); // cada cuenta, su configuración
+    await olvidarAutoAusente();
+    await api('PUT', 'me', {'status': estado});
+    final p = await SharedPreferences.getInstance();
+    await p.setString('token', token);
+    await p.setString('yo', yo);
+    await p.setBool('dueno', soyDueno);
+    await p.setString('nombre', miNombre);
+    await p.setBool('auto', auto);
+    conectar();
+    actividad();
+    if (mounted) Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => const Contactos()));
+  }
+
+  Future<void> _intentar(Future<void> Function() f) async {
     setState(() => ocupado = true);
     try {
-      final u = usuario.text.trim();
-      if (nuevo) {
-        await api('POST', 'register', {'username': u, 'password': clave.text, 'display_name': nombre.text, 'invite': codigo.text});
-      }
-      final r = await api('POST', 'login', {'username': u, 'password': clave.text});
-      token = r['token'];
-      yo = r['user']['username'];
-      miNombre = r['user']['display_name'];
-      miAvatar = 0;
-      soyDueno = r['user']['dueno'] == true;
-      await cambiarCuenta(yo); // cada cuenta, su configuración
-      await olvidarAutoAusente();
-      await api('PUT', 'me', {'status': estado});
-      final p = await SharedPreferences.getInstance();
-      await p.setString('token', token);
-      await p.setString('yo', yo);
-      await p.setBool('dueno', soyDueno);
-      await p.setString('nombre', miNombre);
-      await p.setString('u', recordarme ? u : '');
-      await p.setString('c', recordarClave ? clave.text : '');
-      await p.setBool('auto', auto);
-      conectar();
-      actividad();
-      if (mounted) Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => const Contactos()));
+      await f();
     } catch (e) {
-      if (mounted) {
-        aviso(context, e);
-        setState(() => ocupado = false);
-      }
+      if (mounted) aviso(context, e);
     }
+    if (mounted) setState(() => ocupado = false);
+  }
+
+  Future<void> entrar() => _intentar(() async {
+        final u = usuario.text.trim();
+        final r = await api('POST', 'login', {'username': u, 'password': clave.text});
+        final p = await SharedPreferences.getInstance();
+        await p.setString('u', recordarme ? u : '');
+        await p.setString('c', recordarClave ? clave.text : '');
+        await _abrir(r);
+      });
+
+  Future<void> entrarGoogle() => _intentar(() async {
+        await cerrarGoogle(); // así siempre deja elegir la cuenta
+        final idToken = await tokenGoogle();
+        var r = await api('POST', 'google', {'idToken': idToken});
+        if (r['falta'] == 'codigo') {
+          if (!mounted) return;
+          final codigo = await _pedirCodigo('${r['email']}');
+          if (codigo == null || codigo.trim().isEmpty) return;
+          r = await api('POST', 'google', {'idToken': idToken, 'codigo': codigo});
+        }
+        await _abrir(r);
+      });
+
+  Future<String?> _pedirCodigo(String email) {
+    var codigo = '';
+    return showDialog<String>(
+      context: context,
+      builder: (d) => AlertDialog(
+        title: const Text('Código de invitación'),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          Text('$email todavía no tiene cuenta. Escribe el código que te han enviado.\n\nSi ya tenías cuenta, cancela, entra con tu usuario y vincula tu Gmail en Amigos.'),
+          TextField(autocorrect: false, textCapitalization: TextCapitalization.characters, onChanged: (v) => codigo = v),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(d), child: const Text('Cancelar')),
+          FilledButton(onPressed: () => Navigator.pop(d, codigo), child: const Text('Entrar')),
+        ],
+      ),
+    );
   }
 
   Future<void> estadoServidor() async {
@@ -479,14 +516,6 @@ class _Entrar extends State<Entrar> {
             scale: 1 / s, fit: BoxFit.fill, centerSlice: Rect.fromLTRB(40 * s, 640 * s, 716 * s, 1000 * s)),
       );
 
-  Widget _etiquetaCaja(double s, String etiqueta, Widget caja) => Padding(
-        padding: EdgeInsets.only(bottom: 16 * s),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Padding(padding: EdgeInsets.only(bottom: 6 * s), child: Text(etiqueta, style: _txt(s))),
-          caja,
-        ]),
-      );
-
   Widget _ventanaIniciar(double s, double alto) => Stack(clipBehavior: Clip.none, children: [
         _fondo(s, 'fondo_login'),
         // "¿No tienes una?" ya viene escrito en el fondo; aquí va el enlace
@@ -494,7 +523,9 @@ class _Entrar extends State<Entrar> {
           left: 0,
           right: 0,
           top: 606 * s,
-          child: Center(child: _enlaceTexto(s, 'Registrarse.', () => setState(() => nuevo = true))),
+          child: Center(child: _enlaceTexto(s, 'Entrar con Google (Gmail)', () {
+            if (!ocupado) entrarGoogle();
+          })),
         ),
         Positioned(
           left: 95 * s,
@@ -539,63 +570,10 @@ class _Entrar extends State<Entrar> {
         ),
       ]);
 
-  Widget _ventanaRegistrar(double s, double alto) => Stack(clipBehavior: Clip.none, children: [
-        _fondo(s, 'fondo_registro'),
-        // Botón para volver a la ventana de iniciar sesión
-        Positioned(
-          left: 30 * s,
-          top: 96 * s,
-          child: Tooltip(
-            message: 'Volver a iniciar sesión',
-            child: GestureDetector(
-              onTap: ocupado ? null : () => setState(() => nuevo = false),
-              child: Container(
-                width: 70 * s,
-                height: 70 * s,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFFFFFFFF), Color(0xFFCFE3F5)]),
-                  border: Border.all(color: const Color(0xFF5A8DBE), width: 1.5),
-                  boxShadow: const [BoxShadow(color: Color(0x55000000), blurRadius: 4, offset: Offset(0, 2))],
-                ),
-                child: Icon(Icons.arrow_back_rounded, size: 42 * s, color: const Color(0xFF2A6EBB)),
-              ),
-            ),
-          ),
-        ),
-        Positioned(
-          left: 95 * s,
-          right: 95 * s,
-          top: 596 * s,
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            _etiquetaCaja(s, 'Tu nombre:', _caja(s, nombre, '', accion: TextInputAction.next)),
-            _etiquetaCaja(s, 'Usuario:', _caja(s, usuario, '', accion: TextInputAction.next)),
-            _etiquetaCaja(s, 'Contraseña:', _caja(s, clave, '', oculto: true, accion: TextInputAction.next)),
-            _etiquetaCaja(s, 'Código de invitación:', _caja(s, codigo, '', accion: TextInputAction.done, alEnviar: ocupado ? null : entrar)),
-          ]),
-        ),
-        Positioned(
-          left: 0,
-          right: 0,
-          top: 1120 * s,
-          child: Column(children: [
-            _botonImagen(s, 'btn_registrar', 'Registrar', ocupado ? null : entrar, 250),
-            if (ocupado) Padding(padding: EdgeInsets.only(top: 6 * s), child: Text('Conectando...', style: _txt(s))),
-            SizedBox(height: 14 * s),
-            _enlaceTexto(s, 'Ya tengo cuenta', () => setState(() => nuevo = false)),
-          ]),
-        ),
-      ]);
-
   @override
   Widget build(BuildContext context) {
     final altoBarra = MediaQuery.of(context).viewPadding.top;
-    return PopScope(
-      canPop: !nuevo,
-      onPopInvokedWithResult: (hecho, _) {
-        if (!hecho) setState(() => nuevo = false);
-      },
-      child: AnnotatedRegion<SystemUiOverlayStyle>(
+    return AnnotatedRegion<SystemUiOverlayStyle>(
         value: const SystemUiOverlayStyle(
             statusBarColor: Colors.transparent,
             statusBarIconBrightness: Brightness.dark,
@@ -615,14 +593,13 @@ class _Entrar extends State<Entrar> {
                   final alto = caja.maxHeight > minimo ? caja.maxHeight : minimo;
                   return SingleChildScrollView(
                     keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-                    child: SizedBox(width: caja.maxWidth, height: alto, child: nuevo ? _ventanaRegistrar(s, alto) : _ventanaIniciar(s, alto)),
+                    child: SizedBox(width: caja.maxWidth, height: alto, child: _ventanaIniciar(s, alto)),
                   );
                 }),
               ),
             ),
           ]),
         ),
-      ),
     );
   }
 }
@@ -735,6 +712,7 @@ class _Contactos extends State<Contactos> {
     reintento?.cancel();
     canal?.sink.close();
     borrarPush();
+    cerrarGoogle();
     (await SharedPreferences.getInstance()).remove('token');
     if (mounted) {
       Navigator.pushAndRemoveUntil(context, MaterialPageRoute(builder: (_) => const Entrar()), (_) => false);
