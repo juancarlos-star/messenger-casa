@@ -32,7 +32,7 @@ class _Pegatina extends State<Pegatina> {
       final png = await dibujo.toByteData(format: ui.ImageByteFormat.png);
       final archivo = File('${Directory.systemTemp.path}/pegatina_${DateTime.now().millisecondsSinceEpoch}.png');
       await archivo.writeAsBytes(png!.buffer.asUint8List());
-      final cs = await api('GET', 'contacts') as List;
+      final cs = await misAmigos();
       if (!mounted) return;
       final c = await showDialog<Map>(
         context: context,

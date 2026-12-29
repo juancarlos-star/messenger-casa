@@ -27,7 +27,7 @@ class _CalendarioState extends State<Calendario> {
   void initState() {
     super.initState();
     cargar();
-    api('GET', 'contacts').then((c) {
+    misAmigos().then((c) {
       if (mounted) setState(() => contactos = c as List);
     }).catchError((_) {});
   }

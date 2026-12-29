@@ -34,8 +34,12 @@ class _Sos extends State<Sos> {
   @override
   void initState() {
     super.initState();
-    api('GET', 'contacts').then((c) {
-      if (mounted) setState(() => contactos = c as List);
+    misAmigos().then((c) {
+      if (!mounted) return;
+      setState(() {
+        contactos = c;
+        if (!c.any((x) => x['username'] == destino)) destino = null;
+      });
     }).catchError((e) {
       if (mounted) setState(() => estado = 'Sin conexión: $e');
     });

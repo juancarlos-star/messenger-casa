@@ -82,7 +82,7 @@ class _Guardados extends State<Guardados> {
           for (var i = 0; i < l.length; i++)
             ListTile(
               title: Text('${l[i]['texto']}'),
-              subtitle: Text('${l[i]['de']} · ${_hora(l[i]['cuando'] as int)}'),
+              subtitle: Text('${nombreDe(l[i]['de'])} · ${_hora(l[i]['cuando'] as int)}'),
               trailing: IconButton(
                 icon: const Icon(Icons.delete_outline),
                 onPressed: () async {

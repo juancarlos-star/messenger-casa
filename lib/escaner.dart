@@ -165,7 +165,7 @@ class _Escaner extends State<Escaner> {
   Future<void> enviar() async {
     setState(() => ocupado = true);
     try {
-      final cs = await api('GET', 'contacts') as List;
+      final cs = await misAmigos();
       if (!mounted) return;
       final c = await showDialog<Map>(
         context: context,

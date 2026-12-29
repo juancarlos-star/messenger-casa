@@ -17,7 +17,7 @@ import 'llegada.dart';
 import 'mas.dart';
 import 'programar.dart';
 import 'sos.dart';
-import 'main.dart' show aviso;
+import 'main.dart' show aviso, soyFamilia;
 import 'notas.dart';
 import 'pizarra.dart';
 import 'recuerdos.dart';
@@ -33,19 +33,19 @@ class _F {
 final _grupos = <String, List<_F>>{
   'Mis cosas': [
     _F('Mis notas', Icons.note_alt, () => const Notas()),
-    _F('Compra y calendario', Icons.shopping_cart, () => const Casa()),
+    _F('Calendario y recordatorios', Icons.calendar_month, () => const Calendario()),
+    _F('Compra y citas familiares', Icons.shopping_cart, () => const Casa()),
     _F('Álbum familiar', Icons.photo_album, () => const Album()),
   ],
   'Familia y seguridad': [
     _F('Botón SOS', Icons.sos, () => const Sos()),
     _F('Ya llegué', Icons.where_to_vote, () => const YaLlegue()),
-    _F('Batería del otro', Icons.battery_std, () => const Bateria()),
+    _F('Batería de la familia', Icons.battery_std, () => const Bateria()),
   ],
   'Hacer juntos': [
     _F('Ver juntos', Icons.live_tv, () => const Juntos()),
     _F('Música a la vez', Icons.headphones, () => const Juntos(musica: true)),
     _F('Pizarra en directo', Icons.draw, () => const AyudaPizarra()),
-    _F('Calendario y recordatorios', Icons.calendar_month, () => const Calendario()),
   ],
   'Recuerdos': [
     _F('Cápsula del tiempo', Icons.lock_clock, () => const Programar(capsula: true)),
@@ -72,6 +72,9 @@ final _grupos = <String, List<_F>>{
     _F('Estado del NAS', Icons.monitor_heart, () => const EstadoNas()),
   ],
 };
+
+// Solo se muestran a la familia (el servidor también lo comprueba)
+const _soloFamilia = {'Compra y citas familiares', 'Álbum familiar', 'Batería de la familia', 'Copia de fotos y videos', 'Estado del NAS'};
 
 const _azul = Color(0xFF062A78);
 const _img = 'assets/imagenes/';
@@ -162,7 +165,7 @@ class _Funciones extends State<Funciones> {
 
   @override
   Widget build(BuildContext context) {
-    final grupos = _grupos.values.toList();
+    final grupos = [for (final g in _grupos.values) g.where((f) => soyFamilia || !_soloFamilia.contains(f.nombre)).toList()];
     return Scaffold(
       backgroundColor: const Color(0xFF00B3F8),
       body: SafeArea(
@@ -186,7 +189,8 @@ class _Funciones extends State<Funciones> {
             ]),
             Expanded(
               child: ListView(padding: EdgeInsets.fromLTRB(10 * s, 8 * s, 10 * s, 4), children: [
-                for (var i = 0; i < grupos.length; i++) _apartado(context, i, grupos[i], s),
+                for (var i = 0; i < grupos.length; i++)
+                  if (grupos[i].isNotEmpty) _apartado(context, i, grupos[i], s),
               ]),
             ),
           ]);

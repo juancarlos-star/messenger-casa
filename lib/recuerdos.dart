@@ -105,7 +105,7 @@ class _TalDia extends State<TalDia> {
 
   Future<void> buscar() async {
     try {
-      for (final c in await api('GET', 'contacts') as List) {
+      for (final c in await misAmigos()) {
         int? antes;
         while (mounted) {
           final r = await api('GET', 'messages/${c['username']}?limit=200${antes == null ? '' : '&before=$antes'}') as List;

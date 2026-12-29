@@ -151,7 +151,7 @@ class _Fabrica extends State<Fabrica> {
       final s = sonido;
       final archivo = File('${Directory.systemTemp.path}/mio_${DateTime.now().millisecondsSinceEpoch}.guino');
       await archivo.writeAsString(jsonEncode({'trazos': trazos, 'audio': s == null ? null : base64Encode(await File(s).readAsBytes())}));
-      final cs = await api('GET', 'contacts') as List;
+      final cs = await misAmigos();
       if (!mounted) return;
       final c = await showDialog<String>(
         context: context,

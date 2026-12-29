@@ -25,7 +25,7 @@ class _Programar extends State<Programar> {
 
   Future<void> cargar() async {
     try {
-      final c = await api('GET', 'contacts') as List;
+      final c = await misAmigos();
       final l = await api('GET', 'programados') as List;
       if (mounted) setState(() {
         contactos = c;
@@ -125,7 +125,7 @@ class _Programar extends State<Programar> {
             for (final m in pendientes)
               ListTile(
                 title: Text('${m['text']}'.isEmpty ? '${m['file_name']}' : '${m['text']}'),
-                subtitle: Text('${m['to_user']} · ${fecha(DateTime.fromMillisecondsSinceEpoch(m['cuando'] as int))}'),
+                subtitle: Text('${nombreDe(m['to_user'])} · ${fecha(DateTime.fromMillisecondsSinceEpoch(m['cuando'] as int))}'),
                 trailing: IconButton(
                   icon: const Icon(Icons.delete_outline),
                   onPressed: () async {

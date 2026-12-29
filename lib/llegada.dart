@@ -44,7 +44,7 @@ class _YaLlegue extends State<YaLlegue> {
 
   Future<void> ir(String nombre) async {
     try {
-      final contactos = await api('GET', 'contacts') as List;
+      final contactos = await misAmigos();
       if (!mounted) return;
       final para = await showDialog<String>(
         context: context,

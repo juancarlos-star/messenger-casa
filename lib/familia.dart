@@ -10,7 +10,7 @@ const _dias = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 
 
 /// Devuelve el usuario elegido, '' para nadie o null si se cierra sin elegir.
 Future<String?> _elegir(BuildContext context) async {
-  final cs = await api('GET', 'contacts') as List;
+  final cs = await misAmigos();
   if (!context.mounted) return null;
   return showDialog<String>(
     context: context,
@@ -41,6 +41,7 @@ class _Documentos extends State<Documentos> {
   Future<void> hacer(Future<void> Function() accion) async {
     try {
       await accion();
+      await misAmigos();
       final l = await api('GET', 'documentos') as List;
       if (mounted) setState(() => docs = l);
     } catch (e) {
@@ -70,7 +71,7 @@ class _Documentos extends State<Documentos> {
               ListTile(
                 leading: const Icon(Icons.description),
                 title: Text('${d['nombre']}'),
-                subtitle: Text(d['username'] == yo ? (d['con'] == null ? 'Solo tú' : 'Compartido con ${d['con']}') : 'De ${d['username']}'),
+                subtitle: Text(d['username'] == yo ? (d['con'] == null ? 'Solo tú' : 'Compartido con ${nombreDe(d['con'])}') : 'De ${nombreDe(d['username'])}'),
                 onTap: () => hacer(() async {
                   final ruta = await bajar({'url': '/api/documentos/archivo/${d['id']}', 'name': d['nombre'], 'size': d['size']});
                   await sinSonido(() => OpenFilex.open(ruta));

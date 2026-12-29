@@ -74,6 +74,23 @@ String token = '', yo = '', miNombre = '', miEstado = 'available';
 int miAvatar = 0;
 // Permiso que da el servidor a la cuenta del dueño (grabaciones e invitaciones de alta)
 bool soyDueno = false;
+bool soyFamilia = false; // álbum, compra, citas, batería y NAS
+
+// Nombres visibles de mis amigos, para no enseñar nombres de usuario
+final nombres = <String, String>{};
+String nombreDe(Object? u) => nombres['$u'] ?? '$u';
+void anotarNombres(List l) {
+  for (final c in l) {
+    nombres['${c['username']}'] = '${c['display_name']}';
+  }
+}
+
+// A quién se le puede enviar o compartir algo: ni "Casa" ni los bloqueados
+Future<List> misAmigos() async {
+  final l = await api('GET', 'contacts') as List;
+  anotarNombres(l);
+  return l.where((c) => c['username'] != 'casa_nas' && c['blocked'] != true).toList();
+}
 final eventos = StreamController<Map<String, dynamic>>.broadcast();
 WebSocketChannel? canal;
 Timer? reintento;
@@ -226,6 +243,7 @@ Future<void> main() async {
   yo = p.getString('yo') ?? '';
   miNombre = p.getString('nombre') ?? '';
   soyDueno = p.getBool('dueno') ?? false;
+  soyFamilia = p.getBool('familia') ?? soyDueno;
   if (!(p.getBool('auto') ?? true)) token = '';
   await iniciarCandado();
   await iniciarPush();
@@ -345,6 +363,7 @@ class _Entrar extends State<Entrar> {
     miNombre = r['user']['display_name'];
     miAvatar = 0;
     soyDueno = r['user']['dueno'] == true;
+    soyFamilia = r['user']['familia'] == true;
     await cambiarCuenta(yo); // cada cuenta, su configuración
     await olvidarAutoAusente();
     await api('PUT', 'me', {'status': estado});
@@ -352,6 +371,7 @@ class _Entrar extends State<Entrar> {
     await p.setString('token', token);
     await p.setString('yo', yo);
     await p.setBool('dueno', soyDueno);
+    await p.setBool('familia', soyFamilia);
     await p.setString('nombre', miNombre);
     await p.setBool('auto', auto);
     conectar();
@@ -687,6 +707,13 @@ class _Contactos extends State<Contactos> {
           miAvatar = me['avatar'] ?? 0;
         });
       }
+      anotarNombres(r as List);
+      final familia = me['familia'] == true;
+      if (familia != soyFamilia) {
+        soyFamilia = familia;
+        (await SharedPreferences.getInstance()).setBool('familia', familia);
+        if (mounted) setState(() {});
+      }
       final dueno = me['dueno'] == true;
       if (dueno != soyDueno) {
         soyDueno = dueno;
@@ -931,7 +958,13 @@ class _Contactos extends State<Contactos> {
           if (v == null || !mounted) return;
           if (v == 'foto') menuFoto();
           if (v == 'avisos') estadoAvisos();
-          if (v == 'album') Navigator.push(context, MaterialPageRoute(builder: (_) => const Album()));
+          if (v == 'album') {
+            if (soyFamilia) {
+              Navigator.push(context, MaterialPageRoute(builder: (_) => const Album()));
+            } else {
+              aviso(context, 'El álbum es solo para la familia.');
+            }
+          }
           if (v == 'casa') Navigator.push(context, MaterialPageRoute(builder: (_) => const Funciones()));
           if (v == 'candado') {
             cambiarCandado().then((t) {

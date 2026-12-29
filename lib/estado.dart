@@ -76,7 +76,7 @@ String _hace(int ms) {
 class Bateria extends StatelessWidget {
   const Bateria({super.key});
   @override
-  Widget build(BuildContext context) => _Lista('Batería del otro', 'bateria', (d) => [
+  Widget build(BuildContext context) => _Lista('Batería de la familia', 'bateria', (d) => [
         if ((d as List).isEmpty) const ListTile(title: Text('Nadie ha enviado su batería todavía')),
         for (final u in d)
           ListTile(

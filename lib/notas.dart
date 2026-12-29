@@ -72,21 +72,32 @@ class _Notas extends State<Notas> {
   Future<void> compartir(Map<String, dynamic> n) async {
     await sincronizar();
     if (!mounted) return;
-    var quien = '';
-    final si = await showDialog<bool>(
-      context: context,
-      builder: (c) => AlertDialog(
-        title: const Text('Compartir nota'),
-        content: TextField(onChanged: (v) => quien = v, decoration: InputDecoration(hintText: 'Usuario', helperText: 'Compartida con: ${(n['con'] ?? []).join(', ')}')),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Quitar')),
-          TextButton(onPressed: () => Navigator.pop(c, true), child: const Text('Compartir')),
-        ],
-      ),
-    );
-    if (si == null || quien.trim().isEmpty) return;
     try {
-      await api('PUT', 'notas/${n['id']}/compartir', {'usuario': quien, 'si': si});
+      final amigos = await misAmigos();
+      if (!mounted) return;
+      final con = <String>{for (final u in (n['con'] ?? []) as List) '$u'};
+      await showDialog<void>(
+        context: context,
+        builder: (c) => StatefulBuilder(
+          builder: (c, refrescar) => SimpleDialog(title: const Text('Compartir nota con'), children: [
+            if (amigos.isEmpty) const ListTile(title: Text('Todavía no tienes amigos a quienes compartir.')),
+            for (final x in amigos)
+              CheckboxListTile(
+                title: Text('${x['display_name']}'),
+                value: con.contains(x['username']),
+                onChanged: (v) async {
+                  try {
+                    await api('PUT', 'notas/${n['id']}/compartir', {'usuario': x['username'], 'si': v == true});
+                    refrescar(() => v == true ? con.add('${x['username']}') : con.remove('${x['username']}'));
+                  } catch (e) {
+                    if (mounted) aviso(context, e);
+                  }
+                },
+              ),
+            TextButton(onPressed: () => Navigator.pop(c), child: const Text('Listo')),
+          ]),
+        ),
+      );
       await sincronizar();
     } catch (e) {
       if (mounted) aviso(context, e);
@@ -184,7 +195,7 @@ class _Notas extends State<Notas> {
                     for (final n in notas)
                       ListTile(
                         title: Text(_resumen(n), maxLines: 2, overflow: TextOverflow.ellipsis),
-                        subtitle: Text('${'${n['fecha']}'.substring(0, 10)} · ${(n['adjuntos'] as List).length} adjuntos${ajena(n) ? ' · de ${n['de']}' : ''}'),
+                        subtitle: Text('${'${n['fecha']}'.substring(0, 10)} · ${(n['adjuntos'] as List).length} adjuntos${ajena(n) ? ' · de ${nombreDe(n['de'])}' : ''}'),
                         onLongPress: ajena(n) ? null : () => compartir(n),
                         onTap: () => abrir(n),
                         trailing: IconButton(icon: const Icon(Icons.delete_outline), onPressed: () => borrar(n)),

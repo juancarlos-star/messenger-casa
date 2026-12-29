@@ -30,7 +30,7 @@ class _Juntos extends State<Juntos> {
   @override
   void initState() {
     super.initState();
-    api('GET', 'contacts').then((c) {
+    misAmigos().then((c) {
       if (mounted) setState(() => contactos = c as List);
     }).catchError((e) {
       if (mounted) aviso(context, e);
@@ -118,7 +118,7 @@ class _Juntos extends State<Juntos> {
       appBar: AppBar(title: Text(widget.musica ? 'Música a la vez' : 'Ver juntos')),
       body: SafeArea(
         child: ListView(padding: const EdgeInsets.all(12), children: [
-          const Text('Los dos tenéis que abrir esta pantalla y elegiros el uno al otro.'),
+          const Text('Abrid esta pantalla los dos y elegíos el uno al otro.'),
           Wrap(spacing: 8, children: [
             for (final x in contactos)
               ChoiceChip(label: Text('${x['display_name']}'), selected: con == x['username'], onSelected: (_) => elegirContacto('${x['username']}')),
