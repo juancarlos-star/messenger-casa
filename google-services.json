@@ -12,7 +12,20 @@
           "package_name": "xyz.jctecnologia.msn_casa"
         }
       },
-      "oauth_client": [],
+      "oauth_client": [
+        {
+          "client_id": "1053132677678-rhn5d0efble4sek69ov4hohm3fvtoiht.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "xyz.jctecnologia.msn_casa",
+            "certificate_hash": "2b7552e2da433ff9177e18ce24e62ec36123a601"
+          }
+        },
+        {
+          "client_id": "1053132677678-momp9s2t1h3v1f22vb6b0537a4phmahk.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
       "api_key": [
         {
           "current_key": "AIzaSyBlBa3sz-QMgHJ7GA74wKiA1AHVtB-_Qys"
@@ -20,7 +33,12 @@
       ],
       "services": {
         "appinvite_service": {
-          "other_platform_oauth_client": []
+          "other_platform_oauth_client": [
+            {
+              "client_id": "1053132677678-momp9s2t1h3v1f22vb6b0537a4phmahk.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
         }
       }
     }
