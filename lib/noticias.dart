@@ -21,10 +21,10 @@ final categorias = <String, (String, List<String>)>{
   'cultura': ('Cultura', ['$_pais/section/cultura/portada', '$_mundo/cultura.xml']),
   'tecnologia': ('Tecnología', ['$_pais/section/tecnologia/portada', 'https://www.xataka.com/feedburner.xml']),
   'informatica': ('Informática', ['https://www.genbeta.com/feedburner.xml']),
-  'salud': ('Salud', ['$_veinte/salud/', '$_mundo/salud.xml']),
+  'salud': ('Salud', ['$_veinte/salud/']),
   'economia': ('Economía', ['$_veinte/economia/', '$_mundo/economia.xml']),
-  'sucesos': ('Sucesos', [_google('sucesos España')]),
-  'deportes': ('Deportes', ['$_veinte/deportes/', '$_mundo/deportes.xml']),
+  'sucesos': ('Sucesos', ['$_veinte/#sucesos', '$_pais/section/espana/portada#sucesos']),
+  'deportes': ('Deportes', ['$_veinte/deportes/']),
   'hogar': ('Hogar', ['$_veinte/vivienda/', _google('hogar consejos casa')]),
 };
 const _portada = ['$_pais/portada', '$_mundo/portada.xml'];
@@ -86,6 +86,9 @@ DateTime? _fecha(String t) {
   return d.toLocal();
 }
 
+// Las fuentes marcadas con #sucesos son generales: se quedan solo los titulares de sucesos
+final _sucesos = RegExp(r'\b(detenid|muert[oa]|fallec|accidente|incendi|apuñal|asesin|homicid|agresi[oó]n|atropell|tiroteo|desaparec|herid[oa]|robos?(?![a-záéíóúñ])|estafa|guardia civil|polic[ií]a|mossos|ertzaintza|narco|explosi[oó]n|derrumbe)', caseSensitive: false);
+
 Future<List<Noticia>> _leerFuente(String url) async {
   try {
     final r = await http.get(Uri.parse(url), headers: {'User-Agent': 'Mozilla/5.0 MessengerCasa'}).timeout(const Duration(seconds: 15));
@@ -106,11 +109,13 @@ Future<List<Noticia>> _leerFuente(String url) async {
                         ? 'Genbeta'
                         : 'Google Noticias';
     final lista = <Noticia>[];
-    for (final e in [...doc.findAllElements('item'), ...doc.findAllElements('entry')].take(25)) {
+    for (final e in [...doc.findAllElements('item'), ...doc.findAllElements('entry')]) {
+      if (lista.length == 25) break;
       final titulo = (e.getElement('title')?.innerText ?? '').replaceAll(RegExp(r'<[^>]*>'), '').trim();
       final l = e.getElement('link');
       final enlace = (l?.getAttribute('href') ?? l?.innerText ?? '').trim();
       if (titulo.isEmpty || !enlace.startsWith('http')) continue;
+      if (url.endsWith('#sucesos') && !_sucesos.hasMatch(titulo)) continue;
       final f = e.getElement('pubDate') ?? e.getElement('published') ?? e.getElement('updated');
       lista.add(Noticia(titulo, enlace, fuente, f == null ? null : _fecha(f.innerText)));
     }
