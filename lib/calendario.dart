@@ -145,21 +145,17 @@ class _CalendarioState extends State<Calendario> {
   }
 }
 
-// Icono de la ventana de contactos con los recordatorios sin ver
+// Recordatorios sin ver (el icono ya está dibujado en el fondo de contactos)
 class IconoRecordatorios extends StatelessWidget {
-  final double k;
-  const IconoRecordatorios(this.k, {super.key});
+  final Widget Function(int n) dibujar;
+  const IconoRecordatorios(this.dibujar, {super.key});
   @override
   Widget build(BuildContext context) => StreamBuilder<int>(
         stream: Stream.periodic(const Duration(seconds: 2), (i) => i).asyncMap((_) async => (await leerRecordatorios()).where((r) => r['nuevo'] == true).length),
         initialData: 0,
         builder: (context, s) => InkWell(
           onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const Calendario())),
-          child: Row(children: [
-            Icon(Icons.calendar_month, size: 48 * k, color: const Color(0xFF2B6CB0)),
-            SizedBox(width: 8 * k),
-            Text('(${s.data})', style: TextStyle(fontSize: 28 * k, color: const Color(0xFF0B2A47), fontWeight: (s.data ?? 0) > 0 ? FontWeight.bold : FontWeight.normal)),
-          ]),
+          child: dibujar(s.data ?? 0),
         ),
       );
 }

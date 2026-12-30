@@ -40,7 +40,7 @@ const menuOpcionesChat = MenuPlus('assets/imagenes/fondo_menu_chat.png', 973, 10
 ]);
 
 // Abre el menú arriba a la derecha y devuelve la opción elegida (o null).
-Future<String?> abrirMenuPlus(BuildContext context, MenuPlus m) => showGeneralDialog<String>(
+Future<String?> abrirMenuPlus(BuildContext context, MenuPlus m, {double? abajo}) => showGeneralDialog<String>(
       context: context,
       barrierDismissible: true,
       barrierLabel: 'Cerrar menú',
@@ -52,11 +52,12 @@ Future<String?> abrirMenuPlus(BuildContext context, MenuPlus m) => showGeneralDi
         final arriba = mq.padding.top + 4;
         var w = mq.size.width * m.fraccion;
         if (w > 420) w = 420; // tabletas
-        final maxAlto = mq.size.height - arriba - mq.padding.bottom - 8;
+        final maxAlto = mq.size.height - arriba - (abajo ?? 0) - mq.padding.bottom - 8;
         if (w * m.alto / m.ancho > maxAlto) w = maxAlto * m.ancho / m.alto; // pantalla apaisada
         return Stack(children: [
           Positioned(
-            top: arriba,
+            top: abajo == null ? arriba : null,
+            bottom: abajo == null ? null : abajo + (mq.viewPadding.bottom > 30 ? mq.viewPadding.bottom : 0),
             right: 6,
             width: w,
             height: w * m.alto / m.ancho,

@@ -854,18 +854,6 @@ class _Contactos extends State<Contactos> {
     cargarPerdidas();
   }
 
-  Widget iconoPerdidas() => InkWell(
-        onTap: abrirPerdidas,
-        child: ValueListenableBuilder<int>(
-          valueListenable: Perdidas.nuevas,
-          builder: (_, n, __) => Row(children: [
-            SizedBox(width: 42 * k, height: 42 * k, child: img('ic_perdidas.png')),
-            SizedBox(width: 6 * k),
-            Text('($n)', style: TextStyle(fontSize: 26 * k, color: const Color(0xFF0B2A47), fontWeight: n > 0 ? FontWeight.bold : FontWeight.normal)),
-          ]),
-        ),
-      );
-
   Future<void> contarGrabaciones() async {
     if (!soyDueno) return;
     try {
@@ -873,22 +861,6 @@ class _Contactos extends State<Contactos> {
       if (mounted) setState(() => nGrab = t.length);
     } catch (_) {}
   }
-
-  // Biblioteca de grabaciones: llamadas, videollamadas y notas
-  Widget iconoBiblioteca() => Tooltip(
-        message: 'Biblioteca de grabaciones',
-        child: InkWell(
-          onTap: () async {
-            await abrirBiblioteca(context);
-            contarGrabaciones();
-          },
-          child: Row(children: [
-            Image.asset('assets/imagenes/icobiblio.png', width: 56 * k, height: 56 * k, filterQuality: FilterQuality.medium),
-            SizedBox(width: 4 * k),
-            Text('($nGrab)', style: TextStyle(fontSize: 26 * k, color: const Color(0xFF0B2A47))),
-          ]),
-        ),
-      );
 
   // Al tocar la ventana emergente: abre ese chat; "atrás" vuelve a contactos
   Future<void> abrirPendiente() async {
@@ -925,13 +897,10 @@ class _Contactos extends State<Contactos> {
     }
   }
 
-  // ---------- Diseño: todo se mide sobre el fondo original de 756 x 1344 ----------
   double k = 1; // escala única (ancho y alto por igual), nada se deforma
 
   static const _img = 'assets/imagenes/';
   static const _apps = MethodChannel('msn/apps');
-
-  Widget img(String n, {BoxFit fit = BoxFit.contain}) => Image.asset('$_img$n', fit: fit, filterQuality: FilterQuality.medium);
 
   Widget en(double x, double y, double an, double al, Widget hijo) =>
       Positioned(left: x * k, top: y * k, width: an * k, height: al * k, child: hijo);
@@ -951,58 +920,128 @@ class _Contactos extends State<Contactos> {
     }
   }
 
-  Widget menu() => IconButton(
-        padding: EdgeInsets.zero,
-        tooltip: 'Más opciones',
-        icon: img('icono_plus.png'),
-        iconSize: 38 * k,
-        onPressed: () async {
-          final v = await abrirMenuPlus(context, menuContactos);
-          if (v == null || !mounted) return;
-          if (v == 'foto') menuFoto();
-          if (v == 'avisos') estadoAvisos();
-          if (v == 'album') {
-            if (soyFamilia) {
-              Navigator.push(context, MaterialPageRoute(builder: (_) => const Album()));
-            } else {
-              aviso(context, 'El álbum es solo para la familia.');
-            }
-          }
-          if (v == 'casa') Navigator.push(context, MaterialPageRoute(builder: (_) => const Funciones()));
-          if (v == 'candado') {
-            cambiarCandado().then((t) {
-              if (mounted) aviso(context, t);
-            });
-          }
-          if (v == 'salir') salir();
-        },
+  Future<void> salirDeGrupo(Map c) async {
+    if (!await confirmarSalida(context, '${c['display_name']}')) return;
+    try {
+      await api('DELETE', 'groups/${c['username']}/members/$yo');
+      await cargar();
+    } catch (e) {
+      if (mounted) aviso(context, e);
+    }
+  }
+
+  // ---------- Diseño: todo se mide sobre fondo_moderno (672 x 1456) ----------
+  static const _azulNombre = Color(0xFF07135A);
+  static const _azulSel = Color(0xFF0A68F5);
+  int pestana = 0; // 0 Contactos, 1 Chats, 2 Llamadas, 3 Más
+
+  // "(n)" a la derecha de cada icono de la barra superior
+  Widget cifra(Object n) => Align(
+        alignment: Alignment.centerLeft,
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text('($n)', maxLines: 1, style: TextStyle(fontSize: 23 * k, fontWeight: FontWeight.w700, color: _azulNombre)),
+        ),
       );
 
-  // Marco de la foto; su color cambia según tu estado
+  // Zona pulsable de una celda de la barra: el icono ya está en el fondo
+  Widget celda(double izquierda, Widget hijo, VoidCallback? f) => InkWell(
+        onTap: f,
+        child: Padding(padding: EdgeInsets.only(left: izquierda * k, right: 3 * k), child: hijo),
+      );
+
+  Future<void> abrirBiblio() async {
+    if (!soyDueno) return aviso(context, 'Las grabaciones solo están en la cuenta del dueño.');
+    await abrirBiblioteca(context);
+    contarGrabaciones();
+  }
+
+  Future<void> abrirMas() async {
+    setState(() => pestana = 3);
+    final v = await abrirMenuPlus(context, menuContactos, abajo: 165 * k);
+    if (!mounted) return;
+    setState(() => pestana = 0);
+    if (v == 'foto') menuFoto();
+    if (v == 'avisos') estadoAvisos();
+    if (v == 'album') {
+      if (soyFamilia) {
+        Navigator.push(context, MaterialPageRoute(builder: (_) => const Album()));
+      } else {
+        aviso(context, 'El álbum es solo para la familia.');
+      }
+    }
+    if (v == 'casa') Navigator.push(context, MaterialPageRoute(builder: (_) => const Funciones()));
+    if (v == 'candado') {
+      cambiarCandado().then((t) {
+        if (mounted) aviso(context, t);
+      });
+    }
+    if (v == 'salir') salir();
+  }
+
+  Future<void> tocarMenu(int i) async {
+    if (i == 3) return abrirMas();
+    setState(() => pestana = i);
+    if (i == 2) {
+      await abrirPerdidas();
+      if (mounted) setState(() => pestana = 0);
+    }
+  }
+
+  Widget img(String n, {BoxFit fit = BoxFit.contain}) => Image.asset('$_img$n', fit: fit, filterQuality: FilterQuality.medium);
+
+  static String _clave(String estado) => const {'available', 'away', 'busy'}.contains(estado) ? estado : 'offline';
+
+  // Marco de la foto con brillo y bolita del color de tu estado
   Widget foto() {
-    final marco = switch (miEstado) { 'busy' => 'ocupado', 'away' => 'ausente', 'available' => 'disponible', _ => 'off' };
-    const lado = 146.0;
+    final color = switch (miEstado) {
+      'busy' => const Color(0xFFE3231B),
+      'away' => const Color(0xFFF59A00),
+      'available' => const Color(0xFF22C50E),
+      _ => const Color(0xFF8A97A8),
+    };
     return GestureDetector(
       onTap: menuFoto,
-      child: Stack(children: [
-        Positioned.fill(child: img('marco_$marco.png', fit: BoxFit.fill)),
-        if (miAvatar != 0)
-          Positioned(
-            left: lado * .122 * k,
-            top: lado * .112 * k,
-            right: lado * .153 * k,
-            bottom: lado * .16 * k,
+      child: Stack(clipBehavior: Clip.none, children: [
+        Positioned.fill(
+          child: Container(
+            padding: EdgeInsets.all(5 * k),
+            decoration: BoxDecoration(
+              color: color,
+              borderRadius: BorderRadius.circular(18 * k),
+              border: Border.all(color: Color.lerp(color, Colors.white, .55)!, width: 1.5 * k),
+              boxShadow: [BoxShadow(color: color.withValues(alpha: .75), blurRadius: 12 * k, spreadRadius: 1 * k)],
+            ),
             child: ClipRRect(
-              borderRadius: BorderRadius.circular(5 * k),
-              child: Image.network('https://$host/api/avatar/$yo?v=$miAvatar',
-                  headers: {'Authorization': 'Bearer $token'},
-                  fit: BoxFit.cover,
-                  errorBuilder: (_, __, ___) => const SizedBox()),
+              borderRadius: BorderRadius.circular(12 * k),
+              child: ColoredBox(
+                color: const Color(0xFFE6F3FF),
+                child: miAvatar == 0
+                    ? Padding(padding: EdgeInsets.all(14 * k), child: img('ui_off.png'))
+                    : Image.network('https://$host/api/avatar/$yo?v=$miAvatar',
+                        headers: {'Authorization': 'Bearer $token'},
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, __, ___) => const SizedBox()),
+              ),
             ),
           ),
+        ),
+        Positioned(
+          right: -11 * k,
+          bottom: -9 * k,
+          width: 36 * k,
+          height: 36 * k,
+          child: Container(
+            padding: EdgeInsets.all(3 * k),
+            decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
+            child: img('ui_punto_${_clave(miEstado)}.png'),
+          ),
+        ),
       ]),
     );
   }
+
+  Widget flecha(double lado) => SizedBox(width: lado * k, height: lado * k, child: img('ui_flecha.png'));
 
   // Nombre, estado y mensaje personal
   Widget datos() => Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -1021,17 +1060,14 @@ class _Contactos extends State<Contactos> {
           itemBuilder: (_) => [for (final s in estados.entries) PopupMenuItem(value: s.key, child: Text(s.value))],
           child: Row(mainAxisSize: MainAxisSize.min, children: [
             Flexible(
-              child: Text.rich(
-                TextSpan(children: [
-                  TextSpan(text: miNombre, style: const TextStyle(fontWeight: FontWeight.bold)),
-                  TextSpan(text: '  (${estados[miEstado] ?? ''})'),
-                ]),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 31 * k, color: const Color(0xFF0B2A47)),
-              ),
+              child: Text(miNombre,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 35 * k, fontWeight: FontWeight.bold, color: _azulNombre)),
             ),
-            Icon(Icons.arrow_drop_down, size: 40 * k, color: const Color(0xFF0B2A47)),
+            Text('  (${estados[miEstado] ?? ''})', maxLines: 1, style: TextStyle(fontSize: 24 * k, color: _azulNombre)),
+            SizedBox(width: 12 * k),
+            flecha(17),
           ]),
         ),
         SizedBox(height: 8 * k),
@@ -1040,60 +1076,60 @@ class _Contactos extends State<Contactos> {
           child: Row(mainAxisSize: MainAxisSize.min, children: [
             Flexible(
               child: Text(miMensaje.isEmpty ? '<Escribe un mensaje personal>' : miMensaje,
-                  maxLines: 2,
+                  maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 26 * k, color: const Color(0xFF1D3A5C))),
+                  style: TextStyle(fontSize: 26 * k, fontWeight: FontWeight.w600, color: _azulNombre)),
             ),
-            Icon(Icons.arrow_drop_down, size: 36 * k, color: const Color(0xFF1D3A5C)),
+            SizedBox(width: 12 * k),
+            flecha(17),
           ]),
         ),
       ]);
 
-  Widget lateral() {
-    final apps = <(String, List<String>, String)>[
-      ('whatsapp', ['com.whatsapp', 'com.whatsapp.w4b'], 'https://web.whatsapp.com'),
-      ('facebook', ['com.facebook.katana', 'com.facebook.lite'], 'https://www.facebook.com'),
-      ('instagram', ['com.instagram.android', 'com.instagram.lite'], 'https://www.instagram.com'),
-      ('youtube', ['com.google.android.youtube'], 'https://www.youtube.com'),
-      ('chatgpt', ['com.openai.chatgpt'], 'https://chatgpt.com'),
-      ('gmail', ['com.google.android.gm'], 'https://mail.google.com'),
-      ('claude', ['com.anthropic.claude'], 'https://claude.ai'),
+  // Barra lateral: los iconos ya están en el fondo, aquí solo se pulsan
+  List<Widget> lateral() {
+    final apps = <(String, double, VoidCallback)>[
+      ('WhatsApp', 551, () => abrirApp(['com.whatsapp', 'com.whatsapp.w4b'], 'https://web.whatsapp.com')),
+      ('Facebook', 630, () => abrirApp(['com.facebook.katana', 'com.facebook.lite'], 'https://www.facebook.com')),
+      ('Instagram', 707, () => abrirApp(['com.instagram.android', 'com.instagram.lite'], 'https://www.instagram.com')),
+      ('YouTube', 782, () => abrirApp(['com.google.android.youtube'], 'https://www.youtube.com')),
+      ('ChatGPT', 855, () => abrirApp(['com.openai.chatgpt'], 'https://chatgpt.com')),
+      ('Gmail', 929, () => abrirApp(['com.google.android.gm'], 'https://mail.google.com')),
+      ('Claude', 1004, () => abrirApp(['com.anthropic.claude'], 'https://claude.ai')),
+      ('Noticias', 1080, () => Navigator.push(context, MaterialPageRoute(builder: (_) => const Noticias()))),
     ];
-    return SingleChildScrollView(
-      child: Column(children: [
-        for (final (n, paquetes, url) in apps)
-          InkWell(
-            onTap: () => abrirApp(paquetes, url),
-            child: Padding(
-              padding: EdgeInsets.symmetric(vertical: 13 * k),
-              child: SizedBox(width: 46 * k, height: 46 * k, child: img('ic_$n.png')),
-            ),
-          ),
-      ]),
-    );
+    return [
+      for (final (nombre, y, f) in apps)
+        en(9, y - 36, 68, 72, Semantics(button: true, label: nombre, child: InkWell(borderRadius: BorderRadius.circular(14 * k), onTap: f))),
+    ];
   }
 
-  Widget boton(String n, VoidCallback f) => InkWell(onTap: f, child: img(n));
-
-  Widget grupo(String id, String titulo, List items) {
+  Widget grupo(String id, String titulo, String icono, List items) {
     final abierto = !cerrados.contains(id);
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       InkWell(
-        onTap: () => setState(() {
-          if (abierto) {
-            cerrados.add(id);
-          } else {
-            cerrados.remove(id);
-          }
-        }),
+        onTap: () => setState(() => abierto ? cerrados.add(id) : cerrados.remove(id)),
         child: Container(
           width: double.infinity,
-          color: Colors.white,
-          padding: const EdgeInsets.fromLTRB(6, 3, 10, 3),
+          height: 60 * k,
+          // Azul translúcido con degradado, igual en los tres títulos
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xCCD9EDFF), Color(0xD9C2DEFC)]),
+            borderRadius: BorderRadius.circular(9 * k),
+            border: Border(top: BorderSide(color: const Color(0xE6FFFFFF), width: 1.5 * k)),
+          ),
           child: Row(children: [
-            Icon(abierto ? Icons.expand_more : Icons.chevron_right, size: 20, color: const Color(0xFF6B8199)),
-            const SizedBox(width: 4),
-            Text('$titulo ( ${items.length} )', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: Color(0xFF1D3A5C))),
+            SizedBox(width: 20 * k),
+            RotatedBox(quarterTurns: abierto ? 0 : 3, child: flecha(22)),
+            SizedBox(width: 16 * k),
+            SizedBox(width: 42 * k, height: 34 * k, child: img(icono)),
+            SizedBox(width: 12 * k),
+            Expanded(
+              child: Text('$titulo ( ${items.length} )',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 25 * k, fontWeight: FontWeight.bold, color: _azulNombre)),
+            ),
           ]),
         ),
       ),
@@ -1101,46 +1137,42 @@ class _Contactos extends State<Contactos> {
     ]);
   }
 
-  Future<void> salirDeGrupo(Map c) async {
-    if (!await confirmarSalida(context, '${c['display_name']}')) return;
-    try {
-      await api('DELETE', 'groups/${c['username']}/members/$yo');
-      await cargar();
-    } catch (e) {
-      if (mounted) aviso(context, e);
-    }
-  }
-
   Widget fila(Map c) {
-    final estado = '${c['status']}';
-    final off = estado == 'offline';
+    final estado = _clave('${c['status']}');
+    final esGrupo = c['group'] == true, casa = c['username'] == 'casa_nas';
+    final off = !esGrupo && !casa && estado == 'offline';
     final msg = '${c['status_text'] ?? ''}';
     final n = (c['unread'] ?? 0) as int;
+    final icono = esGrupo ? 'ui_grupo.png' : casa ? 'ui_casa.png' : off ? 'ui_off.png' : 'ui_persona_$estado.png';
     return InkWell(
-      onLongPress: c['group'] == true ? () => salirDeGrupo(c) : null,
+      onLongPress: esGrupo ? () => salirDeGrupo(c) : null,
       onTap: () async {
         await Navigator.push(context, MaterialPageRoute(builder: (_) => Chat(c)));
         cargar();
       },
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(18, 4, 4, 4),
+      child: SizedBox(
+        height: 62 * k,
         child: Row(children: [
-          c['group'] == true ? Image.asset('assets/imagenes/grupos.png', width: 28, height: 26, fit: BoxFit.contain, filterQuality: FilterQuality.medium) : IconoEstado(estado),
-          const SizedBox(width: 8),
+          SizedBox(width: 38 * k),
+          SizedBox(width: 62 * k, height: 46 * k, child: img(icono)),
+          SizedBox(width: 20 * k),
           Expanded(
             child: Text.rich(
               TextSpan(children: [
                 TextSpan(
                     text: '${c['display_name']}',
-                    style: TextStyle(color: off ? const Color(0xFF7D8791) : const Color(0xFF111111), fontWeight: n > 0 ? FontWeight.bold : FontWeight.normal)),
-                if (msg.isNotEmpty) TextSpan(text: ' - $msg', style: const TextStyle(color: Color(0xFF8A949E))),
+                    style: TextStyle(
+                        color: off ? const Color(0xFF5B6B85) : const Color(0xFF050B2B),
+                        fontWeight: casa || n > 0 ? FontWeight.bold : FontWeight.w400)),
+                if (msg.isNotEmpty) TextSpan(text: ' - $msg', style: const TextStyle(color: Color(0xFF56698F))),
               ]),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 14),
+              style: TextStyle(fontSize: 27 * k),
             ),
           ),
-          if (n > 0) Text('($n)', style: const TextStyle(fontWeight: FontWeight.bold, color: azul, fontSize: 15)),
+          if (n > 0) Text('($n)', style: TextStyle(fontSize: 28 * k, fontWeight: FontWeight.bold, color: _azulNombre)),
+          SizedBox(width: 18 * k),
         ]),
       ),
     );
@@ -1148,131 +1180,110 @@ class _Contactos extends State<Contactos> {
 
   @override
   Widget build(BuildContext context) {
-    final visibles = lista.where((c) => '${c['display_name']}'.toLowerCase().contains(filtro.toLowerCase())).toList();
-    final conectados = visibles.where((c) => c['status'] != 'offline').toList();
-    final desconectados = visibles.where((c) => c['status'] == 'offline').toList();
-    final grupos = conversaciones.where((c) => '${c['display_name']}'.toLowerCase().contains(filtro.toLowerCase())).toList();
+    bool coincide(dynamic c) => '${c['display_name']}'.toLowerCase().contains(filtro.toLowerCase());
+    final visibles = lista.where(coincide).toList();
+    final conectados = visibles.where((c) => c['status'] != 'offline' || c['username'] == 'casa_nas').toList();
+    final desconectados = visibles.where((c) => !conectados.contains(c)).toList();
+    final grupos = conversaciones.where(coincide).toList();
+    final todos = [...grupos, ...visibles];
+    bool pendiente(dynamic c) => ((c['unread'] ?? 0) as int) > 0;
+    final on = grupo('on', 'Conectados', 'ui_punto_available.png', conectados);
+    final off = grupo('off', 'No conectados', 'ui_off.png', desconectados);
+    final listas = pestana == 1
+        ? [
+            grupo('sinleer', 'Sin leer', 'ui_grupo.png', todos.where(pendiente).toList()),
+            grupo('chats', 'Todos los chats', 'ui_persona_available.png', todos.where((c) => !pendiente(c)).toList()),
+          ]
+        : [
+            if (grupos.isNotEmpty) grupo('grupos', 'Conversaciones de grupo', 'ui_grupo.png', grupos),
+            if (conectadosArriba) ...[on, off] else ...[off, on],
+          ];
     final mq = MediaQuery.of(context);
-    const azulArriba = Color(0xFF3BB2EA), claroAbajo = Color(0xFFC0DDED);
+    // Con botones de navegación, el dibujo queda por encima de ellos
+    final abajo = mq.viewPadding.bottom > 30 ? mq.viewPadding.bottom : 0.0;
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle.light.copyWith(systemNavigationBarColor: claroAbajo, systemNavigationBarIconBrightness: Brightness.dark),
+      value: SystemUiOverlayStyle.light.copyWith(
+          statusBarColor: Colors.transparent, systemNavigationBarColor: const Color(0xFFD3EAFF), systemNavigationBarIconBrightness: Brightness.dark),
       child: Scaffold(
-        backgroundColor: claroAbajo,
+        backgroundColor: const Color(0xFFD3EAFF),
         resizeToAvoidBottomInset: false, // el teclado tapa el fondo, no lo aplasta
         body: MediaQuery(
           data: mq.copyWith(textScaler: TextScaler.noScaling),
-          child: Column(children: [
-            Container(height: mq.viewPadding.top, color: azulArriba),
-            Expanded(
-              child: LayoutBuilder(builder: (_, caja) {
-                final ancho = caja.maxHeight * 756 / 1344 < caja.maxWidth ? caja.maxHeight * 756 / 1344 : caja.maxWidth;
-                k = ancho / 756;
-                final teclado = mq.viewInsets.bottom - 238 * k;
-                return Center(
-                  child: SizedBox(
-                    width: ancho,
-                    height: caja.maxHeight,
-                    child: Stack(children: [
-                      // Fondo en 3 trozos: cabecera y pie intactos, solo se alarga la zona lisa
-                      Positioned(left: 0, right: 0, top: 0, height: 430 * k + 1, child: img('fc_arriba.jpg', fit: BoxFit.fill)),
-                      Positioned(left: 0, right: 0, top: 430 * k, bottom: 264 * k, child: img('fc_medio.jpg', fit: BoxFit.fill)),
-                      Positioned(left: 0, right: 0, bottom: 0, height: 264 * k + 1, child: img('fc_abajo.jpg', fit: BoxFit.fill)),
-                      en(686, 6, 60, 60, menu()),
-                      en(14, 78, 146, 146, foto()),
-                      en(176, 76, 560, 150, datos()),
-                      // Barra de avisos: los iconos se reparten el ancho
-                      en(20, 237, 716, 60, Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                        SizedBox(
-                          width: 128 * k,
-                          child: InkWell(
-                            onTap: abrirSinLeer,
-                            child: Row(children: [
-                              SizedBox(width: 52 * k, height: 52 * k, child: img('ic_mensajes.png')),
-                              SizedBox(width: 6 * k),
-                              Flexible(
-                                child: Text('($sinLeer)',
-                                    maxLines: 1,
-                                    softWrap: false,
-                                    style: TextStyle(fontSize: 28 * k, color: const Color(0xFF0B2A47), fontWeight: sinLeer > 0 ? FontWeight.bold : FontWeight.normal)),
-                              ),
-                            ]),
-                          ),
-                        ),
-                        // Biblioteca de grabaciones (solo en tu cuenta)
-                        if (soyDueno) SizedBox(width: 126 * k, height: 56 * k, child: iconoBiblioteca()),
-                        // Llamadas perdidas (con el número de las nuevas)
-                        SizedBox(width: 126 * k, height: 52 * k, child: iconoPerdidas()),
-                        SizedBox(width: 126 * k, height: 52 * k, child: IconoRecordatorios(k)),
-                        // Correos sin leer en Gmail
-                        SizedBox(width: 134 * k, height: 52 * k, child: IconoGmail(k, () => abrirApp(['com.google.android.gm'], 'https://mail.google.com'))),
-                        // Noticias
-                        SizedBox(
-                          width: 58 * k,
-                          height: 56 * k,
-                          child: Tooltip(
-                            message: 'Noticias',
-                            child: boton('ic_noticias.png', () => Navigator.push(context, MaterialPageRoute(builder: (_) => const Noticias()))),
-                          ),
-                        ),
-                      ])),
-                      en(92, 323, 524, 53, TextField(
-                        onChanged: (v) => setState(() => filtro = v),
-                        textAlignVertical: TextAlignVertical.center,
-                        expands: true,
-                        maxLines: null,
-                        style: TextStyle(fontSize: 26 * k),
-                        decoration: InputDecoration(
-                          isCollapsed: true,
-                          border: InputBorder.none,
-                          hintText: 'Buscar en contactos...',
-                          hintStyle: const TextStyle(color: Color(0xFF9AA7B3)),
-                          contentPadding: EdgeInsets.symmetric(horizontal: 16 * k),
-                          suffixIcon: Icon(Icons.search, size: 36 * k, color: const Color(0xFF5A7D99)),
-                          suffixIconConstraints: BoxConstraints(minWidth: 52 * k),
-                        ),
-                      )),
-                      en(628, 321, 56, 56, boton('ic_agregar.png', () async {
-                        await Navigator.push(context, MaterialPageRoute(builder: (_) => const Invitaciones()));
-                        cargar();
-                      })),
-                      en(692, 321, 56, 56, Tooltip(message: 'Cambiar el orden de las listas', child: boton('ic_vista.png', invertirListas))),
-                      Positioned(left: 0, width: 72 * k, top: 402 * k, bottom: 240 * k, child: lateral()),
-                      Positioned(
-                        left: 74 * k,
-                        right: 50 * k,
-                        top: 397 * k,
-                        bottom: 239 * k,
-                        child: RefreshIndicator(
-                          onRefresh: cargar,
-                          child: ListView(
-                              padding: EdgeInsets.only(bottom: teclado > 0 ? teclado : 0),
-                              physics: const AlwaysScrollableScrollPhysics(),
-                              children: [
-                                if (grupos.isNotEmpty) grupo('grupos', 'Conversaciones de grupo', grupos),
-                                if (conectadosArriba) ...[
-                                  grupo('on', 'Conectados', conectados),
-                                  grupo('off', 'No conectados', desconectados),
-                                ] else ...[
-                                  grupo('off', 'No conectados', desconectados),
-                                  grupo('on', 'Conectados', conectados),
-                                ],
-                              ]),
-                        ),
+          child: LayoutBuilder(builder: (_, caja) {
+            final alto = caja.maxHeight - abajo;
+            // Una sola escala para ancho y alto: nada se deforma
+            k = caja.maxWidth / 672 < alto / 1456 ? caja.maxWidth / 672 : alto / 1456;
+            final teclado = mq.viewInsets.bottom - (caja.maxHeight - 1150 * k);
+            return Align(
+              alignment: Alignment.topCenter,
+              child: SizedBox(
+                width: 672 * k,
+                height: 1456 * k,
+                child: Stack(children: [
+                  Positioned.fill(child: img('fondo_moderno.jpg', fit: BoxFit.fill)),
+                  en(24, 183, 130, 128, foto()),
+                  en(186, 196, 330, 110, datos()),
+                  // Barra superior: mensajes, grabaciones, perdidas, calendario y Gmail
+                  en(8, 336, 134, 64, celda(74, cifra(sinLeer), abrirSinLeer)),
+                  en(142, 336, 133, 64, celda(82, soyDueno ? cifra(nGrab) : const SizedBox(), abrirBiblio)),
+                  en(275, 336, 133, 64, celda(73, ValueListenableBuilder<int>(valueListenable: Perdidas.nuevas, builder: (_, n, __) => cifra(n)), abrirPerdidas)),
+                  en(408, 336, 129, 64, IconoRecordatorios((n) => Padding(padding: EdgeInsets.only(left: 68 * k), child: cifra(n)))),
+                  en(537, 336, 128, 64,
+                      IconoGmail(() => abrirApp(['com.google.android.gm'], 'https://mail.google.com'),
+                          (n) => Padding(padding: EdgeInsets.only(left: 64 * k), child: cifra(n ?? '?')))),
+                  en(84, 427, 425, 52, TextField(
+                    onChanged: (v) => setState(() => filtro = v),
+                    textAlignVertical: TextAlignVertical.center,
+                    expands: true,
+                    maxLines: null,
+                    style: TextStyle(fontSize: 26 * k, color: _azulNombre),
+                    decoration: const InputDecoration(
+                      isCollapsed: true,
+                      border: InputBorder.none,
+                      hintText: 'Buscar contacto...',
+                      hintStyle: TextStyle(color: Color(0xFF66789C)),
+                    ),
+                  )),
+                  en(540, 423, 66, 62, Semantics(
+                    button: true,
+                    label: 'Amigos y añadir amigos',
+                    child: InkWell(customBorder: const CircleBorder(), onTap: () async {
+                      await Navigator.push(context, MaterialPageRoute(builder: (_) => const Invitaciones()));
+                      cargar();
+                    }),
+                  )),
+                  en(608, 423, 56, 62, Tooltip(message: 'Cambiar el orden de las listas', child: InkWell(customBorder: const CircleBorder(), onTap: invertirListas))),
+                  ...lateral(),
+                  Positioned(
+                    left: 89 * k,
+                    width: 576 * k,
+                    top: 500 * k,
+                    height: 654 * k,
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(18 * k),
+                      child: RefreshIndicator(
+                        onRefresh: cargar,
+                        child: ListView(
+                            padding: EdgeInsets.only(bottom: teclado > 0 ? teclado : 0),
+                            physics: const AlwaysScrollableScrollPhysics(),
+                            children: listas),
                       ),
-                      Positioned(
-                        left: 30 * k,
-                        right: 30 * k,
-                        bottom: 28 * k,
-                        height: 143 * k,
-                        child: InkWell(onTap: abrirBlog, child: img('pub_blog.jpg')),
-                      ),
-                    ]),
+                    ),
                   ),
-                );
-              }),
-            ),
-            Container(height: mq.viewPadding.bottom, color: claroAbajo),
-          ]),
+                  en(10, 1172, 652, 108, Semantics(button: true, label: 'Ir a jctecnologia.xyz', child: InkWell(onTap: abrirBlog))),
+                  // Menú inferior: el seleccionado se pinta de azul y lleva su barra
+                  for (final (i, cx) in const [(0, 84.0), (1, 253.0), (2, 420.0), (3, 587.0)]) ...[
+                    if (pestana == i) ...[
+                      en(cx - 62, 1302, 124, 90, IgnorePointer(child: img('ui_menu$i.png', fit: BoxFit.fill))),
+                      en(cx - 62, 1395, 124, 6,
+                          DecoratedBox(decoration: BoxDecoration(color: _azulSel, borderRadius: BorderRadius.circular(3 * k)))),
+                    ],
+                    en(cx - 75, 1300, 150, 106, InkWell(borderRadius: BorderRadius.circular(16 * k), onTap: () => tocarMenu(i))),
+                  ],
+                ]),
+              ),
+            );
+          }),
         ),
       ),
     );

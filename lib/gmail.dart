@@ -12,9 +12,9 @@ import 'main.dart';
 const _permisos = ['https://www.googleapis.com/auth/gmail.labels'];
 
 class IconoGmail extends StatefulWidget {
-  final double k;
   final Future<void> Function() abrir;
-  const IconoGmail(this.k, this.abrir, {super.key});
+  final Widget Function(int? n) dibujar; // el icono ya está en el fondo
+  const IconoGmail(this.abrir, this.dibujar, {super.key});
   @override
   State<IconoGmail> createState() => _IconoGmail();
 }
@@ -87,21 +87,5 @@ class _IconoGmail extends State<IconoGmail> with WidgetsBindingObserver {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final k = widget.k;
-    final n = sinLeer;
-    return InkWell(
-      onTap: tocar,
-      child: Row(children: [
-        SizedBox(width: 52 * k, height: 52 * k, child: Image.asset('assets/imagenes/ic_gmail_barra.png', fit: BoxFit.contain)),
-        SizedBox(width: 6 * k),
-        Flexible(
-          child: Text('(${n ?? '?'})',
-              maxLines: 1,
-              softWrap: false,
-              style: TextStyle(fontSize: 28 * k, color: const Color(0xFF0B2A47), fontWeight: (n ?? 0) > 0 ? FontWeight.bold : FontWeight.normal)),
-        ),
-      ]),
-    );
-  }
+  Widget build(BuildContext context) => InkWell(onTap: tocar, child: widget.dibujar(sinLeer));
 }
