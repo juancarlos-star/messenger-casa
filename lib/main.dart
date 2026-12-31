@@ -1,3 +1,4 @@
+import 'package:share_plus/share_plus.dart';
 import 'dart:typed_data';
 import 'dart:math' as math;
 import 'dart:async';
@@ -1951,11 +1952,7 @@ class _Chat extends State<Chat> {
     if (gu != null) return guinoEnChat(gu);
     if (f == null) {
       final url = primerEnlace(t);
-      final globo = Container(
-        padding: EdgeInsets.fromLTRB(mio ? 14 : 14 + _Globo.rabo, 9, mio ? 14 + _Globo.rabo : 14, 9),
-        decoration: ShapeDecoration(color: mio ? const Color(0xFF48B8FB) : const Color(0xFFE9E9EA), shape: _Globo(mio)),
-        child: Text(t, style: estilo.copyWith(color: mio ? Colors.white : Colors.black)),
-      );
+      final globo = Text(t, style: estilo);
       if (url == null) return globo;
       return Column(crossAxisAlignment: mio ? CrossAxisAlignment.end : CrossAxisAlignment.start, children: [
         globo,
@@ -1973,17 +1970,16 @@ class _Chat extends State<Chat> {
         textoDeVoz(m),
       ]);
     } else {
+      final pdf = '${f['name']}'.toLowerCase().endsWith('.pdf');
       adj = InkWell(
         onTap: () => abrirArchivo(f),
-        child: Container(
-          padding: const EdgeInsets.all(8),
-          decoration: BoxDecoration(color: celeste, borderRadius: BorderRadius.circular(8)),
-          child: Row(mainAxisSize: MainAxisSize.min, children: [
-            Icon(Icons.insert_drive_file, color: azul),
-            const SizedBox(width: 8),
-            Flexible(child: Text('${f['name']} · ${tam(f['size'])}', style: TextStyle(color: color))),
-          ]),
-        ),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          pdf ? Image.asset('assets/imagenes/g_pdf.png', width: 34) : const Icon(Icons.insert_drive_file, color: azul, size: 36),
+          const SizedBox(width: 8),
+          Flexible(child: Text('${f['name']}\n${tam(f['size'])}', style: const TextStyle(fontSize: 14, color: color))),
+          const SizedBox(width: 10),
+          Image.asset('assets/imagenes/g_descargar.png', width: 26),
+        ]),
       );
     }
     if (t.isEmpty) return adj;
@@ -2047,6 +2043,20 @@ class _Chat extends State<Chat> {
     final emisor = esGrupo ? miembros.where((x) => x['display_name'] == nom).toList() : <Map>[];
     final otroU = emisor.isNotEmpty ? emisor.first : contacto;
     final visto = m['read_at'] != null;
+    final f = m['file'];
+    final meta = Padding(
+      padding: const EdgeInsets.only(left: 8, top: 4),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        if (m['expires_at'] != null && !borrado) const Icon(Icons.timer_outlined, size: 13, color: Color(0xFF5B6B8C)),
+        Text('${h.hour}:${h.minute.toString().padLeft(2, '0')}${m['edited_at'] != null && !borrado ? ' (editado)' : ''}${f != null && m['type'] != 'audio' && !'${f['name']}'.startsWith('nota_de_voz') && m['type'] != 'file' && !borrado ? ' · ${tam(f['size'])}' : ''}',
+            style: const TextStyle(fontSize: 11, color: Color(0xFF5B6B8C))),
+        if (mio && !esGrupo && !borrado && m['id'] != null) ...[
+          const SizedBox(width: 4),
+          Image.asset('assets/imagenes/g_check.png', width: 17, color: visto ? const Color(0xFF0066FF) : const Color(0xFF8A8A8E), colorBlendMode: BlendMode.srcIn),
+        ],
+      ]),
+    );
+    final suelto = !borrado && f == null && guinoDeTexto('${m['text'] ?? ''}') != null;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onLongPress: () => opcionesMensaje(m),
@@ -2054,45 +2064,71 @@ class _Chat extends State<Chat> {
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
         child: LayoutBuilder(builder: (_, c) => Row(
           mainAxisAlignment: mio ? MainAxisAlignment.end : MainAxisAlignment.start,
-          crossAxisAlignment: CrossAxisAlignment.end,
           children: [
             if (!mio) ...[
-              SizedBox(width: 34, height: 34, child: FittedBox(child: Avatar('${otroU['username']}', (otroU['avatar'] ?? 0) as int, 68, '${otroU['status']}'))),
+              SizedBox(width: 38, height: 38, child: FittedBox(child: Avatar('${otroU['username']}', (otroU['avatar'] ?? 0) as int, 68, '${otroU['status']}'))),
               const SizedBox(width: 6),
             ],
             ConstrainedBox(
-              constraints: BoxConstraints(maxWidth: c.maxWidth * .80),
+              constraints: BoxConstraints(maxWidth: c.maxWidth * .76),
               child: Column(crossAxisAlignment: mio ? CrossAxisAlignment.end : CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                if (!mio) Padding(padding: const EdgeInsets.only(left: 12, bottom: 2), child: Text(nom, style: const TextStyle(fontSize: 12, color: Color(0xFF8A8A8E)))),
-                if (!borrado && m['reply'] is Map) citaVista(m['reply'] as Map),
-                borrado
-                    ? const Text('🚫 Se eliminó este mensaje', style: TextStyle(fontSize: 14, fontStyle: FontStyle.italic, color: Colors.black45))
-                    : cuerpo(m, mio),
-                if (!borrado) reaccionesVista(m),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                  child: Text.rich(TextSpan(style: const TextStyle(fontSize: 11, color: Color(0xFF8A8A8E)), children: [
-                    if (m['expires_at'] != null && !borrado)
-                      const WidgetSpan(child: Icon(Icons.timer_outlined, size: 13, color: Color(0xFF8A8A8E))),
-                    TextSpan(text: '$hora${m['edited_at'] != null && !borrado ? ' (editado)' : ''}'),
-                    if (mio && !esGrupo && !borrado && m['id'] != null) ...[
-                      const TextSpan(text: '  '),
-                      // Palomillas juntas, como en WhatsApp
-                      WidgetSpan(
-                          alignment: PlaceholderAlignment.middle,
-                          child: Icon(visto ? Icons.done_all : Icons.done, size: 16, color: visto ? const Color(0xFF0E9F3E) : const Color(0xFF5B6B7F))),
-                      TextSpan(
-                          text: visto ? ' Visto' : ' Enviado',
-                          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: visto ? const Color(0xFF0E9F3E) : const Color(0xFF5B6B7F))),
-                    ],
-                  ])),
+                Container(
+                  padding: const EdgeInsets.fromLTRB(12, 9, 12, 8),
+                  decoration: suelto ? null : BoxDecoration(image: DecorationImage(
+                      image: AssetImage(mio ? 'assets/imagenes/g_azul.png' : 'assets/imagenes/g_blanco.png'), scale: 3,
+                      centerSlice: const Rect.fromLTRB(15.4, 15.4, 17.2, 17.2), fit: BoxFit.fill)),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                    if (!mio && esGrupo) Text(nom, style: const TextStyle(fontSize: 12, color: azul)),
+                    if (!borrado && m['reply'] is Map) citaVista(m['reply'] as Map),
+                    Wrap(alignment: WrapAlignment.end, crossAxisAlignment: WrapCrossAlignment.end, children: [
+                      borrado
+                          ? const Text('🚫 Se eliminó este mensaje', style: TextStyle(fontSize: 14, fontStyle: FontStyle.italic, color: Colors.black45))
+                          : cuerpo(m, mio),
+                      meta,
+                    ]),
+                  ]),
                 ),
+                if (!borrado) reaccionesVista(m),
               ]),
             ),
+            if (f != null && !borrado)
+              GestureDetector(
+                onTap: () => compartirArchivo(f),
+                child: Padding(padding: const EdgeInsets.only(left: 6), child: Image.asset('assets/imagenes/g_compartir.png', width: 32)),
+              ),
           ],
         )),
       ),
     );
+  }
+
+  Future<void> compartirArchivo(Map f) async {
+    try {
+      final ruta = await bajar(f);
+      await sinSonido(() => SharePlus.instance.share(ShareParams(files: [XFile(ruta)])));
+    } catch (e) {
+      if (mounted) aviso(context, e);
+    }
+  }
+
+  Future<void> menuChat() async {
+    FocusScope.of(context).unfocus();
+    PopupMenuItem<VoidCallback> op(IconData i, String t, VoidCallback f) =>
+        PopupMenuItem(value: f, child: Row(children: [Icon(i, color: azul), const SizedBox(width: 12), Text(t)]));
+    final w = MediaQuery.of(context).size.width;
+    final accion = await showMenu<VoidCallback>(context: context, position: RelativeRect.fromLTRB(w, 90, 8, 0), items: [
+      op(Icons.search, 'Buscar en el chat', abrirBusqueda),
+      op(Icons.push_pin_outlined, 'Mensajes fijados', () => fijados.isEmpty ? aviso(context, 'No hay mensajes fijados.') : verFijados()),
+      op(Icons.location_on_outlined, 'Compartir ubicación', compartirUbicacion),
+      op(Icons.poll_outlined, 'Crear encuesta', crearEncuesta),
+      op(Icons.text_format, 'Estilo de texto', () => setState(() { fuentes = !fuentes; emojis = false; })),
+      op(Icons.gif_box_outlined, 'GIFs y stickers', abrirGifs),
+      op(Icons.person_add_alt, 'Agregar contactos', invitar),
+      op(Icons.sports_esports_outlined, 'Juegos', () => esGrupo ? pronto() : menuJuegos(context, otro)),
+      esGrupo ? op(Icons.logout, 'Salir del grupo', salirGrupo) : op(Icons.block, 'Bloquear contacto', bloquear),
+      op(Icons.help_outline, 'Responder, reaccionar, editar...', () => aviso(context, 'Mantén pulsado un mensaje.')),
+    ]);
+    if (mounted) accion?.call();
   }
 
   // ---------- Responder, reaccionar, editar y eliminar ----------
@@ -2631,7 +2667,7 @@ class _Chat extends State<Chat> {
       const SizedBox(width: 4),
       Flexible(
         child: Text(msg.isEmpty ? txt : '$txt · $msg', maxLines: 1, overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontSize: 12, height: 1.2, color: Color(0xFF33475C))),
+            style: const TextStyle(fontSize: 12, height: 1.2, color: Colors.white)),
       ),
     ]);
   }
@@ -2668,30 +2704,6 @@ class _Chat extends State<Chat> {
   }
 
   // ---------- Menú de opciones del chat ----------
-  Future<void> menuChat() async {
-    FocusScope.of(context).unfocus(); // esconde el teclado para que se vea el menú entero
-    final opcion = await abrirMenuPlus(context, menuOpcionesChat);
-    if (opcion == null || !mounted) return;
-    switch (opcion) {
-      case 'buscar':
-        abrirBusqueda();
-      case 'fijados':
-        if (fijados.isEmpty) {
-          aviso(context, 'No hay mensajes fijados. Mantén pulsado un mensaje y elige Fijar.');
-        } else {
-          verFijados();
-        }
-      case 'temporales':
-        menuTemporales();
-      case 'ubicacion':
-        compartirUbicacion();
-      case 'encuesta':
-        crearEncuesta();
-      case 'ayuda':
-        aviso(context, 'Mantén pulsado un mensaje para responder, reaccionar, fijar, editar o eliminar.');
-    }
-  }
-
   // ---------- Buscar en la conversación ----------
   bool buscando = false, cargandoTodo = false;
   final consulta = TextEditingController();
@@ -2785,12 +2797,29 @@ class _Chat extends State<Chat> {
           style: TextStyle(fontSize: 14, color: Color(0xFF6B6B6B))),
     );
     if (!buscando) {
-      return ListView.builder(
+      final extra = escribiendo ? 1 : 0;
+      return Scrollbar(
         controller: scroll,
-        reverse: true,
-        padding: const EdgeInsets.symmetric(vertical: 8),
-        itemCount: todos.length + 1,
-        itemBuilder: (_, i) => i == todos.length ? consejo : linea(todos[todos.length - 1 - i]),
+        child: ListView.builder(
+          controller: scroll,
+          reverse: true,
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          itemCount: todos.length + 1 + extra,
+          itemBuilder: (_, i) {
+            if (i < extra) {
+              return Padding(
+                padding: const EdgeInsets.only(left: 10, top: 4),
+                child: Row(children: [
+                  SizedBox(width: 38, height: 38, child: FittedBox(child: Avatar('${contacto['username']}', (contacto['avatar'] ?? 0) as int, 68, '${contacto['status']}'))),
+                  const SizedBox(width: 6),
+                  const Escribiendo(),
+                ]),
+              );
+            }
+            final j = i - extra;
+            return j == todos.length ? consejo : linea(todos[todos.length - 1 - j]);
+          },
+        ),
       );
     }
     return SingleChildScrollView(
@@ -2978,18 +3007,18 @@ class _Chat extends State<Chat> {
               }),
       );
 
+  Widget boton(String ayuda, VoidCallback f) => Semantics(
+        button: true,
+        label: ayuda,
+        child: Material(type: MaterialType.transparency, child: InkWell(borderRadius: BorderRadius.circular(16), onTap: f)),
+      );
+
   @override
   Widget build(BuildContext context) {
-    final off = contacto['status'] == 'offline';
     final estado = '${contacto['status']}';
     final nombre = '${contacto['display_name']}';
-    // En un grupo: la primera persona arriba y el resto debajo
     final primero = esGrupo && miembros.isNotEmpty ? miembros.first : contacto;
-    final resto = esGrupo ? miembros.skip(1).toList() : <Map>[];
     final todos = <Map>[...mensajes.cast<Map>(), ...locales]..sort((a, b) => (a['created_at'] as int).compareTo(b['created_at'] as int));
-    final campo = OutlineInputBorder(borderSide: BorderSide.none, borderRadius: BorderRadius.circular(4));
-    // Alto de la fila de hora, wifi y notificaciones. Se mide aquí, fuera de SafeArea (dentro ya vale 0)
-    final altoBarra = MediaQuery.of(context).viewPadding.top;
     return PopScope(
       canPop: !buscando,
       onPopInvokedWithResult: (hecho, _) {
@@ -2998,122 +3027,48 @@ class _Chat extends State<Chat> {
       child: Transform.translate(
         offset: Offset(salto, 0),
         child: AnnotatedRegion<SystemUiOverlayStyle>(
-          value: const SystemUiOverlayStyle(
-              statusBarColor: Colors.transparent, statusBarIconBrightness: Brightness.dark, statusBarBrightness: Brightness.light),
+          value: const SystemUiOverlayStyle(statusBarColor: Colors.transparent, statusBarIconBrightness: Brightness.light),
           child: Scaffold(
-          backgroundColor: const Color(0xFFEFF4FB),
-          body: SafeArea(
-            child: LayoutBuilder(builder: (context, caja) {
-              final s = caja.maxWidth / 756; // medidas sobre el fondo de 756 x 1344
+            body: LayoutBuilder(builder: (context, caja) {
+              final s = caja.maxWidth / 672; // medidas sobre el fondo de 672 x 1494
               Widget arriba(double x, double y, double w, double h, Widget c) =>
                   Positioned(left: x * s, top: y * s, width: w * s, height: h * s, child: c);
               Widget abajo(double x, double b, double w, double h, Widget c) =>
                   Positioned(left: x * s, bottom: b * s, width: w * s, height: h * s, child: c);
-              final barra = [
-                ('ch_invitar', 'Invitar', invitar),
-                ('ch_compartir', 'Enviar archivos', () { if (!subiendo && !grabando) menuAdjuntar(); }),
-                ('telefono', 'Llamada', () => llamarA(false)),
-                ('videos', 'Videollamada', () => llamarA(true)),
-                ('ch_juegos', 'Juegos', () { if (esGrupo) { pronto(); } else { menuJuegos(context, otro); } }),
-                esGrupo ? ('salir_grupo', 'Salir del grupo', salirGrupo) : ('ch_bloquear', 'Bloquear', bloquear),
-              ];
-              final herramientas = [
-                ('ch_emoji', 'Emoticonos', () {
-                  if (!grabando) setState(() { emojis = !emojis; fuentes = false; });
-                }),
-                ('ch_guino', 'Guiño', elegirGuino),
-                ('ch_zumbido', 'Zumbido', zumbar),
-                ('ch_voz', 'Nota de voz', iniciarGrabacion),
-                ('ch_letra', 'Formato de letra', () => setState(() { fuentes = !fuentes; emojis = false; })),
-                ('ch_mano', 'Escritura a mano', abrirDibujo),
-              ];
-              return Stack(clipBehavior: Clip.none, children: [
+              Widget zona(double x, double y, double w, double h, String t, VoidCallback f) => arriba(x, y, w, h, boton(t, f));
+              return Stack(children: [
                 Positioned.fill(
                   child: Image.asset('assets/imagenes/fondo_chat.jpg',
-                      scale: 756 / caja.maxWidth, fit: BoxFit.fill, centerSlice: Rect.fromLTRB(40 * s, 240 * s, 720 * s, 990 * s)),
+                      scale: 1 / s, fit: BoxFit.fill, centerSlice: Rect.fromLTRB(2 * s, 300 * s, 670 * s, 1100 * s)),
                 ),
-                // Azul con degradado que sube hasta el borde de la pantalla (detrás de la hora y el wifi)
-                Positioned(
-                  left: 0,
-                  right: 0,
-                  top: -altoBarra,
-                  height: altoBarra + 10 * s,
-                  child: const DecoratedBox(
-                    decoration: BoxDecoration(
-                        gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFF4DBDF0), Color(0xFF72CFEB)])),
-                  ),
-                ),
-                // Foto del contacto (o del grupo) arriba a la izquierda, donde iba el muñequito
-                arriba(14, 14, 148, 148, GestureDetector(
+                zona(8, 92, 70, 70, 'Volver', () => Navigator.maybePop(context)),
+                zona(448, 92, 72, 70, 'Videollamada', () => llamarA(true)),
+                zona(530, 92, 72, 70, 'Llamada', () => llamarA(false)),
+                zona(606, 92, 56, 70, 'Más opciones', menuChat),
+                arriba(80, 88, 84, 84, GestureDetector(
                     onLongPress: esGrupo ? () => opcionesMiembro(primero) : null,
                     child: FittedBox(child: esGrupo
                         ? Image.asset('assets/imagenes/grupo.png')
                         : Avatar('${primero['username']}', (primero['avatar'] ?? 0) as int, 68, '${primero['status']}')))),
-                // Nombre y, debajo, el estado del perfil y su mensaje personal
-                arriba(176, 8, 490, 80, Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Flexible(
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      alignment: Alignment.centerLeft,
-                      child: ConstrainedBox(
-                        constraints: BoxConstraints(maxWidth: 490 * s),
-                        // Tocar el nombre abre los mensajes temporales
-                        child: GestureDetector(
-                          behavior: HitTestBehavior.opaque,
-                          onTap: menuTemporales,
-                          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                            Text('${temporal > 0 ? '⏱ ' : ''}${contacto['blocked'] == true ? '$nombre (bloqueado)' : nombre}', maxLines: 1, overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(fontSize: 16, height: 1.15, fontWeight: FontWeight.bold, color: Colors.black)),
-                            estadoPerfil(estado),
-                          ]),
-                        ),
-                      ),
-                    ),
-                  ),
+                arriba(176, 88, 265, 84, Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('${temporal > 0 ? '⏱ ' : ''}$nombre', maxLines: 1, overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 17, height: 1.2, fontWeight: FontWeight.bold, color: Colors.white)),
+                  estadoPerfil(estado),
                 ])),
-                // Botón con todas las opciones del chat
-                arriba(676, 14, 64, 64, IconButton(
-                  padding: EdgeInsets.zero,
-                  tooltip: 'Más opciones',
-                  icon: Image.asset('assets/imagenes/icono_plus.png', width: 36 * s, height: 36 * s, filterQuality: FilterQuality.medium),
-                  onPressed: menuChat,
-                )),
-                for (var i = 0; i < barra.length; i++) arriba(172 + i * 96, 90, 80, 70, icono(barra[i].$1, barra[i].$2, barra[i].$3)),
-                // Conversación de lado a lado
                 Positioned(
-                  left: 24 * s,
-                  width: 660 * s,
-                  top: 190 * s,
-                  bottom: 302 * s,
+                  left: 0,
+                  right: 0,
+                  top: 240 * s,
+                  bottom: 336 * s,
                   child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                    if (esGrupo && resto.isNotEmpty)
-                      SizedBox(
-                        height: 56,
-                        child: ListView(scrollDirection: Axis.horizontal, children: [
-                          for (final r in [primero, ...resto])
-                            GestureDetector(
-                              onLongPress: () => opcionesMiembro(r),
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(horizontal: 4),
-                                child: Column(children: [
-                                  SizedBox(width: 40, height: 40, child: FittedBox(child: Avatar('${r['username']}', (r['avatar'] ?? 0) as int, 68, '${r['status']}'))),
-                                  Text('${r['display_name']}', style: const TextStyle(fontSize: 10)),
-                                ]),
-                              ),
-                            ),
-                        ]),
-                      ),
-                    if (off && !esGrupo) Container(color: const Color(0xFFFFF8C6), padding: const EdgeInsets.all(4),
-                        child: Text('$nombre está desconectado. Verá tus mensajes cuando se conecte.', style: const TextStyle(fontSize: 12))),
                     if (fijados.isNotEmpty) bannerFijado(),
                     Expanded(child: FondoVivo(de: otro, child: conversacion(todos))),
                   ]),
                 ),
-                Positioned(left: 694 * s, width: 34 * s, top: 194 * s, bottom: 306 * s, child: barraScroll(s)),
                 Positioned(
-                  left: 24 * s,
-                  width: 710 * s,
-                  bottom: 302 * s,
+                  left: 8,
+                  right: 8,
+                  bottom: 336 * s,
                   child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                     if (subiendo) const LinearProgressIndicator(),
                     if (respondiendo != null || editando != null) barraCita(),
@@ -3122,61 +3077,86 @@ class _Chat extends State<Chat> {
                     if (fuentes) PanelFuentes(alCambiar: () => setState(() {})),
                   ]),
                 ),
-                for (var i = 0; i < herramientas.length; i++)
-                  abajo(34 + i * 90, 230, 80, 52, icono(herramientas[i].$1, herramientas[i].$2, herramientas[i].$3)),
-                abajo(28, 110, 550, 115, grabando
-                    ? FittedBox(fit: BoxFit.scaleDown, child: SizedBox(width: 550 * s, child: panelGrabacion()))
-                    : Listener(
-                        onPointerDown: (_) {
-                          foco.canRequestFocus = true;
-                          if (!puedeEscribir) setState(() => puedeEscribir = true);
-                        },
-                        child: TextField(
-                        controller: texto,
-                        focusNode: foco,
-                        canRequestFocus: puedeEscribir,
-                        maxLines: null,
-                        expands: true,
-                        textAlignVertical: TextAlignVertical.top,
-                        style: EstiloTexto.aplicar(const TextStyle(fontSize: 16, color: Colors.black)),
-                        decoration: InputDecoration(isDense: true, contentPadding: const EdgeInsets.all(6),
-                            hintText: pend != null ? 'Añade un comentario...' : 'Escribe un mensaje aquí...',
-                            hintStyle: const TextStyle(color: Color(0xFF8C97A5), fontSize: 16), border: campo, enabledBorder: campo, focusedBorder: campo),
-                        onChanged: (_) {
-                          actividad();
-                          if (DateTime.now().difference(ultimoAviso).inSeconds < 2) return;
-                          ultimoAviso = DateTime.now();
-                          canal?.sink.add(jsonEncode({'type': 'typing', 'to': otro}));
-                        },
-                      ))),
-                // Enviar y Voz a texto, pequeños, debajo de la caja
-                abajo(288, 60, 166, 44, botonVoz()),
-                abajo(464, 60, 118, 44, botonEnviar()),
-                abajo(30, 58, 50, 48, icono('ch_buscar', 'Buscar', abrirBusqueda)),
-                // Tu foto y tu nombre, al lado de la caja
-                abajo(592, 130, 144, 144, FittedBox(child: Avatar(yo, miAvatar, 68, miEstado))),
-                abajo(590, 96, 148, 32, FittedBox(fit: BoxFit.scaleDown, child: Text(miNombre, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFF1B2A3D))))),
-                // Barra inferior: Windows Live | quién está escribiendo
-                abajo(24, 10, 710, 34, Row(children: [
-                  Image.asset('assets/imagenes/winlogo.png', fit: BoxFit.contain, filterQuality: FilterQuality.medium),
-                  SizedBox(width: 14 * s),
-                  Container(width: 1, color: const Color(0xFFA9BCCD)),
-                  Container(width: 1, color: Colors.white),
-                  SizedBox(width: 14 * s),
-                  if (escribiendo)
-                    Expanded(child: Text('$quienEscribe está escribiendo...', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, color: Color(0xFF4A5A6E)))),
-                ])),
-                if (buscando) Positioned(left: 0, right: 0, top: 0, height: 172 * s, child: barraBusqueda()),
+                abajo(20, 236, 68, 68, boton('Emoticonos', () { if (!grabando) setState(() { emojis = !emojis; fuentes = false; }); })),
+                abajo(405, 234, 70, 70, boton('Enviar archivo', () { if (!subiendo && !grabando) menuAdjuntar(); })),
+                abajo(482, 234, 66, 70, boton('Nota de voz', iniciarGrabacion)),
+                abajo(572, 224, 88, 90, boton('Enviar', () { if (subiendo) return; aceptaDictado = false; dictando = false; voz.cancel(); enviar(); })),
+                abajo(9, 86, 128, 105, boton('Guiños', elegirGuino)),
+                abajo(140, 86, 128, 105, boton('Zumbido', zumbar)),
+                abajo(271, 86, 128, 105, boton('Mensajes temporales', menuTemporales)),
+                abajo(402, 86, 128, 105, boton('Voz a texto', dictar)),
+                abajo(533, 86, 128, 105, boton('Escritura a mano', abrirDibujo)),
+                abajo(102, 236, 296, 68, Listener(
+                    onPointerDown: (_) {
+                      foco.canRequestFocus = true;
+                      if (!puedeEscribir) setState(() => puedeEscribir = true);
+                    },
+                    child: Center(child: TextField(
+                      controller: texto,
+                      focusNode: foco,
+                      canRequestFocus: puedeEscribir,
+                      minLines: 1,
+                      maxLines: 2,
+                      style: EstiloTexto.aplicar(const TextStyle(fontSize: 16, color: Colors.black)),
+                      decoration: InputDecoration.collapsed(
+                          hintText: pend != null ? 'Añade un comentario' : 'Escribe un mensaje',
+                          hintStyle: const TextStyle(color: Color(0xFF7A89A8), fontSize: 16)),
+                      onChanged: (_) {
+                        actividad();
+                        if (DateTime.now().difference(ultimoAviso).inSeconds < 2) return;
+                        ultimoAviso = DateTime.now();
+                        canal?.sink.add(jsonEncode({'type': 'typing', 'to': otro}));
+                      },
+                    )))),
+                if (dictando) abajo(455, 190, 24, 24, const Icon(Icons.fiber_manual_record, color: Colors.red)),
+                if (grabando) abajo(14, 225, 644, 100, FittedBox(fit: BoxFit.scaleDown, child: SizedBox(width: 560 * s, child: panelGrabacion()))),
+                if (buscando) Positioned(left: 0, right: 0, top: 80 * s, child: barraBusqueda()),
                 if (guinoActivo != null)
                   Positioned.fill(child: GuinoVista(guinoActivo!, () => iniciarGuino(_serieGuino), cerrarGuino, key: ValueKey(_serieGuino))),
               ]);
             }),
           ),
         ),
-        ),
       ),
     );
   }
+}
+
+class Escribiendo extends StatefulWidget {
+  const Escribiendo({super.key});
+  @override
+  State<Escribiendo> createState() => _EscribiendoState();
+}
+
+class _EscribiendoState extends State<Escribiendo> with SingleTickerProviderStateMixin {
+  late final a = AnimationController(vsync: this, duration: const Duration(milliseconds: 900))..repeat();
+  @override
+  void dispose() {
+    a.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+        width: 72,
+        height: 44,
+        child: Stack(alignment: Alignment.center, children: [
+          Image.asset('assets/imagenes/g_escribe.png', fit: BoxFit.fill, width: 72, height: 44),
+          AnimatedBuilder(
+            animation: a,
+            builder: (_, __) => Row(mainAxisSize: MainAxisSize.min, children: [
+              for (var i = 0; i < 3; i++)
+                Container(
+                  width: 8,
+                  height: 8,
+                  margin: const EdgeInsets.symmetric(horizontal: 3),
+                  decoration: BoxDecoration(shape: BoxShape.circle,
+                      color: Color.lerp(const Color(0xFFA9CDFB), const Color(0xFF0A74FF), (a.value * 3).floor() == i ? 1 : .25)),
+                ),
+            ]),
+          ),
+        ]),
+      );
 }
 
 // ---------- Globo de texto con rabito en la esquina de abajo, hacia quien escribe ----------
@@ -3345,85 +3325,44 @@ class _NotaVozState extends State<NotaVoz> with SingleTickerProviderStateMixin {
   @override
   Widget build(BuildContext context) {
     final total = dur.inMilliseconds;
-    final actual = pos.inMilliseconds.clamp(0, total > 0 ? total : 1).toDouble();
-    final d = DateTime.fromMillisecondsSinceEpoch(widget.fecha ?? DateTime.now().millisecondsSinceEpoch);
-    String dos(int n) => n.toString().padLeft(2, '0');
-    const enlace = Color(0xFF1F5F9C);
+    final f = total > 0 ? (pos.inMilliseconds / total).clamp(0.0, 1.0) : 0.0;
+    void ir(double x, double w) {
+      if (total > 0 && p != null && w > 0) p!.seek(Duration(milliseconds: ((x / w).clamp(0.0, 1.0) * total).toInt()));
+    }
+
     return Container(
-      width: 300,
-      padding: const EdgeInsets.all(8),
-      decoration: BoxDecoration(
-          gradient: const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFFF6FAFD), Color(0xFFDDECF6)]),
-          border: Border.all(color: const Color(0xFFAFC6D8), width: 1.5),
-          borderRadius: BorderRadius.circular(10)),
+      width: 250,
+      padding: const EdgeInsets.all(6),
+      decoration: const BoxDecoration(image: DecorationImage(image: AssetImage('assets/imagenes/g_voz.png'), scale: 3,
+          centerSlice: Rect.fromLTRB(15.4, 15.4, 17.2, 17.2), fit: BoxFit.fill)),
       child: Row(children: [
-        Image.asset('assets/imagenes/repro_micro.png', width: 50),
+        GestureDetector(
+          onTap: alternar,
+          child: sonando
+              ? const CircleAvatar(radius: 20, backgroundColor: Color(0xFF006AF0), child: Icon(Icons.pause, color: Colors.white))
+              : Image.asset('assets/imagenes/g_play.png', width: 40),
+        ),
         const SizedBox(width: 8),
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-            FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text.rich(TextSpan(style: const TextStyle(fontSize: 13, color: Colors.black), children: [
-                  TextSpan(text: 'Nota de voz_${dos(d.day)}-${dos(d.month)}-${d.year}', style: const TextStyle(fontWeight: FontWeight.bold)),
-                  if (total > 0) TextSpan(text: ' (${mmss(dur)})'),
-                ]))),
-            Row(children: [
-              GestureDetector(
-                onTap: alternar,
-                child: cargando
-                    ? const SizedBox(width: 26, height: 26, child: Padding(padding: EdgeInsets.all(5), child: CircularProgressIndicator(strokeWidth: 2)))
-                    : Icon(sonando ? Icons.pause : Icons.play_arrow, color: const Color(0xFF55718C), size: 26),
-              ),
-              Expanded(
-                child: SizedBox(
-                  height: 28,
-                  child: LayoutBuilder(builder: (_, c) {
-                    const ancho = 30.0;
-                    final libre = c.maxWidth - ancho;
-                    final f = total > 0 ? actual / total : 0.0;
-                    void ir(double x) {
-                      if (total > 0 && p != null && libre > 0) {
-                        final v = ((x - ancho / 2) / libre).clamp(0.0, 1.0);
-                        p!.seek(Duration(milliseconds: (v * total).toInt()));
-                      }
-                    }
-
-                    Widget pista(double w, Color col) => Positioned(
-                        left: 0, top: 10, height: 8, width: w,
-                        child: DecoratedBox(decoration: BoxDecoration(color: col, borderRadius: BorderRadius.circular(4), border: Border.all(color: const Color(0xFFA5BACB)))));
-                    return GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTapDown: (e) => ir(e.localPosition.dx),
-                      onHorizontalDragUpdate: (e) => ir(e.localPosition.dx),
-                      child: Stack(children: [
-                        pista(c.maxWidth, const Color(0xFFD3E0EA)),
-                        pista(f * libre + ancho / 2, const Color(0xFF4A8EC6)),
-                        Positioned(left: f * libre, top: 0, bottom: 0, width: ancho, child: Image.asset('assets/imagenes/boton_repro.png')),
-                      ]),
-                    );
-                  }),
-                ),
-              ),
-            ]),
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Row(mainAxisSize: MainAxisSize.min, children: [
-                Text('${mmss(pos)} / ${mmss(dur)}', style: const TextStyle(fontSize: 12, color: Colors.black)),
-                const SizedBox(width: 10),
-                Text(tam(widget.f['size'] ?? 0), style: const TextStyle(fontSize: 12, color: Color(0xFF6B7075))),
-              ]),
-            ),
-            const SizedBox(height: 3),
-            Row(children: [
-              GestureDetector(onTap: alternar, child: Text(sonando ? 'Pausar' : 'Reproducir', style: const TextStyle(fontSize: 12, color: enlace))),
-              Container(width: 1, height: 16, margin: const EdgeInsets.symmetric(horizontal: 6), color: const Color(0xFF333333)),
-              Expanded(
-                child: SizedBox(
-                  height: 22,
-                  child: CustomPaint(painter: _Onda(onda, total > 0 ? actual / total : 0, '${widget.f['url']}'.hashCode, sonando)),
-                ),
-              ),
-            ]),
+            LayoutBuilder(builder: (_, c) => GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTapDown: (e) => ir(e.localPosition.dx, c.maxWidth),
+                  onHorizontalDragUpdate: (e) => ir(e.localPosition.dx, c.maxWidth),
+                  child: SizedBox(
+                    height: 30,
+                    child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                      for (var i = 0; i < 30; i++)
+                        Container(
+                          width: 3,
+                          height: 7.0 + ((widget.f['url'].hashCode >> (i % 20)) + i * 7) % 22,
+                          decoration: BoxDecoration(borderRadius: BorderRadius.circular(2),
+                              color: (i + .5) / 30 <= f ? const Color(0xFF006AF0) : const Color(0xFF8F98B0)),
+                        ),
+                    ]),
+                  ),
+                )),
+            Text('${mmss(pos)} / ${mmss(dur)}  ·  ${tam(widget.f['size'] ?? 0)}', style: const TextStyle(fontSize: 11, color: Color(0xFF33405C))),
           ]),
         ),
       ]),
