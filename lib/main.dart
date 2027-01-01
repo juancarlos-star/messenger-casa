@@ -1,6 +1,7 @@
 import 'package:share_plus/share_plus.dart';
 import 'dart:typed_data';
 import 'dart:math' as math;
+import 'package:flutter/rendering.dart' show RenderMetaData, BoxHitTestResult;
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -292,35 +293,48 @@ Future<void> main() async {
   WidgetsBinding.instance.addPostFrameCallback((_) => guiaPermisos());
 }
 
-// ---------- Avatar con el marco de cristal de la ventana de contactos (el color indica el estado) ----------
+// ---------- Foto redonda con aro blanco; la bolita indica el estado ----------
 class Avatar extends StatelessWidget {
   final String usuario;
   final int version;
   final double tam;
   final String estado;
-  const Avatar(this.usuario, this.version, this.tam, this.estado, {super.key});
+  final bool punto;
+  const Avatar(this.usuario, this.version, this.tam, this.estado, {this.punto = true, super.key});
 
   @override
   Widget build(BuildContext context) {
-    final marco = switch (estado) { 'busy' => 'ocupado', 'away' => 'ausente', 'available' => 'disponible', _ => 'off' };
+    final clave = const {'available', 'away', 'busy'}.contains(estado) ? estado : 'offline';
+    const vacio = ColoredBox(color: Color(0xFFE6F3FF), child: FittedBox(child: Icon(Icons.person, color: Color(0xFF8A97A8))));
     return SizedBox(
       width: tam,
       height: tam,
       child: Stack(children: [
-        Positioned.fill(child: Image.asset('assets/imagenes/marco_$marco.png', fit: BoxFit.fill, filterQuality: FilterQuality.medium)),
-        if (version != 0)
+        Positioned.fill(
+          child: Padding(
+            padding: EdgeInsets.all(tam * .012),
+            child: ClipOval(
+              child: version == 0
+                  ? vacio
+                  : Image.network('https://$host/api/avatar/$usuario?v=$version',
+                      headers: {'Authorization': 'Bearer $token'},
+                      fit: BoxFit.cover,
+                      cacheWidth: (tam * 3).round(),
+                      errorBuilder: (_, __, ___) => vacio),
+            ),
+          ),
+        ),
+        Positioned.fill(child: Image.asset('assets/imagenes/circulo_foto.png', filterQuality: FilterQuality.medium)),
+        if (punto)
           Positioned(
-            left: tam * .122,
-            top: tam * .112,
-            right: tam * .153,
-            bottom: tam * .16,
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(tam * .034),
-              child: Image.network('https://$host/api/avatar/$usuario?v=$version',
-                  headers: {'Authorization': 'Bearer $token'},
-                  fit: BoxFit.cover,
-                  cacheWidth: (tam * 3).round(),
-                  errorBuilder: (_, __, ___) => const SizedBox()),
+            right: 0,
+            bottom: 0,
+            width: tam * .27,
+            height: tam * .27,
+            child: Container(
+              padding: EdgeInsets.all(tam * .025),
+              decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
+              child: Image.asset('assets/imagenes/ui_punto_$clave.png'),
             ),
           ),
       ]),
@@ -328,7 +342,6 @@ class Avatar extends StatelessWidget {
   }
 }
 
-// ---------- Inicio de sesión y registro ----------
 class Entrar extends StatefulWidget {
   const Entrar({super.key});
   @override
@@ -993,54 +1006,11 @@ class _Contactos extends State<Contactos> {
 
   static String _clave(String estado) => const {'available', 'away', 'busy'}.contains(estado) ? estado : 'offline';
 
-  // Marco de la foto con brillo y bolita del color de tu estado
-  Widget foto() {
-    final color = switch (miEstado) {
-      'busy' => const Color(0xFFE3231B),
-      'away' => const Color(0xFFF59A00),
-      'available' => const Color(0xFF22C50E),
-      _ => const Color(0xFF8A97A8),
-    };
-    return GestureDetector(
-      onTap: menuFoto,
-      child: Stack(clipBehavior: Clip.none, children: [
-        Positioned.fill(
-          child: Container(
-            padding: EdgeInsets.all(5 * k),
-            decoration: BoxDecoration(
-              color: color,
-              borderRadius: BorderRadius.circular(18 * k),
-              border: Border.all(color: Color.lerp(color, Colors.white, .55)!, width: 1.5 * k),
-              boxShadow: [BoxShadow(color: color.withValues(alpha: .75), blurRadius: 12 * k, spreadRadius: 1 * k)],
-            ),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(12 * k),
-              child: ColoredBox(
-                color: const Color(0xFFE6F3FF),
-                child: miAvatar == 0
-                    ? Padding(padding: EdgeInsets.all(14 * k), child: img('ui_off.png'))
-                    : Image.network('https://$host/api/avatar/$yo?v=$miAvatar',
-                        headers: {'Authorization': 'Bearer $token'},
-                        fit: BoxFit.cover,
-                        errorBuilder: (_, __, ___) => const SizedBox()),
-              ),
-            ),
-          ),
-        ),
-        Positioned(
-          right: -11 * k,
-          bottom: -9 * k,
-          width: 36 * k,
-          height: 36 * k,
-          child: Container(
-            padding: EdgeInsets.all(3 * k),
-            decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
-            child: img('ui_punto_${_clave(miEstado)}.png'),
-          ),
-        ),
-      ]),
-    );
-  }
+  // Mi foto redonda con la bolita de mi estado
+  Widget foto() => GestureDetector(
+        onTap: menuFoto,
+        child: LayoutBuilder(builder: (_, c) => Center(child: Avatar(yo, miAvatar, c.biggest.shortestSide, miEstado))),
+      );
 
   Widget flecha(double lado) => SizedBox(width: lado * k, height: lado * k, child: img('ui_flecha.png'));
 
@@ -1357,7 +1327,6 @@ class _Chat extends State<Chat> {
 
   double salto = 0;
   Timer? temblor;
-  DateTime ultimoZumbido = DateTime(2000);
   final locales = <Map>[];
 
   // ---------- Guiños ----------
@@ -1532,6 +1501,7 @@ class _Chat extends State<Chat> {
   void temblar([int desdeMs = 0]) {
     temblor?.cancel();
     var n = desdeMs ~/ 40;
+    temblor?.cancel();
     temblor = Timer.periodic(const Duration(milliseconds: 40), (t) {
       n++;
       if (n > 20 || !mounted) {
@@ -1544,11 +1514,6 @@ class _Chat extends State<Chat> {
   }
 
   void zumbar() {
-    if (DateTime.now().difference(ultimoZumbido).inSeconds < 4) {
-      aviso(context, 'Espera unos segundos para enviar otro zumbido.');
-      return;
-    }
-    ultimoZumbido = DateTime.now();
     actividad();
     canal?.sink.add(jsonEncode({'type': 'buzz', 'to': otro}));
     sonarZumbido().then((ms) => temblar(ms));
@@ -1605,7 +1570,7 @@ class _Chat extends State<Chat> {
       } else if (e['type'] == 'transcripcion_error') {
         if (transcribiendo.remove(e['id'])) {
           setState(() {});
-          aviso(context, 'No se pudo pasar a texto. Inténtalo más tarde.');
+          aviso(context, 'No se pudo pasar a texto: ${e['error'] ?? 'el transcriptor del NAS no respondió'}');
         }
       } else if (e['type'] == 'hello' || e['type'] == 'read' || e['type'] == 'message_update') {
         if (e['type'] == 'hello') transcribiendo.clear(); // tras reconectar se puede volver a pedir
@@ -1635,6 +1600,14 @@ class _Chat extends State<Chat> {
     consulta.dispose();
     scroll.dispose();
     relojGrab?.cancel();
+    relojVoz?.cancel();
+    relojAnuncio?.cancel();
+    relojFecha?.cancel();
+    fechaVista.dispose();
+    if (dictando) {
+      dictando = false;
+      voz.cancel();
+    }
     final g = _grab;
     if (g != null) g.cancel().catchError((_) {}).whenComplete(() => g.dispose().catchError((_) {}));
     super.dispose();
@@ -1654,6 +1627,7 @@ class _Chat extends State<Chat> {
   }
 
   Future<void> enviar() async {
+    if (dictando) return anunciar('⏳ Transcribiendo… aún no puedes enviar', fijo: true);
     if (grabando) {
       await enviarNota();
       return;
@@ -1709,7 +1683,7 @@ class _Chat extends State<Chat> {
   Timer? relojGrab;
 
   Future<void> iniciarGrabacion() async {
-    if (grabando || iniciando || enviando || subiendo) return;
+    if (grabando || iniciando || enviando || subiendo || dictando) return;
     actividad();
     if (pend != null) {
       aviso(context, 'Quita el archivo adjunto antes de grabar una nota de voz.');
@@ -1939,7 +1913,7 @@ class _Chat extends State<Chat> {
         ),
       );
 
-  Widget cuerpo(Map m, bool mio) {
+  Widget cuerpo(Map m, bool mio, [Widget? pie]) {
     const color = Colors.black;
     final estilo = EstiloTexto.aplicar(const TextStyle(fontSize: 16)).copyWith(color: color);
     final f = m['file'];
@@ -1966,7 +1940,7 @@ class _Chat extends State<Chat> {
       adj = miniaturaVideo(f);
     } else if (m['type'] == 'audio' || '${f['name']}'.startsWith('nota_de_voz')) {
       adj = Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-        NotaVoz(f, fecha: m['created_at'] as int?, key: ValueKey('nota-${m['id'] ?? f['url']}')),
+        NotaVoz(f, fecha: m['created_at'] as int?, mio: mio, pie: pie, key: ValueKey('nota-${m['id'] ?? f['url']}')),
         textoDeVoz(m),
       ]);
     } else {
@@ -2056,24 +2030,28 @@ class _Chat extends State<Chat> {
         ],
       ]),
     );
-    final suelto = !borrado && f == null && guinoDeTexto('${m['text'] ?? ''}') != null;
+    final esAudio = !borrado && f != null && (m['type'] == 'audio' || '${f['name']}'.startsWith('nota_de_voz'));
+    // La nota de voz es su propio globo; solo se envuelve si lleva cita o nombre de grupo
+    final suelto = (!borrado && f == null && guinoDeTexto('${m['text'] ?? ''}') != null) ||
+        (esAudio && m['reply'] is! Map && (mio || !esGrupo));
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onLongPress: () => opcionesMensaje(m),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
         child: LayoutBuilder(builder: (_, c) => Row(
+          crossAxisAlignment: esAudio || mio ? CrossAxisAlignment.center : CrossAxisAlignment.start,
           mainAxisAlignment: mio ? MainAxisAlignment.end : MainAxisAlignment.start,
           children: [
             if (!mio) ...[
-              SizedBox(width: 38, height: 38, child: FittedBox(child: Avatar('${otroU['username']}', (otroU['avatar'] ?? 0) as int, 68, '${otroU['status']}'))),
+              Avatar('${otroU['username']}', (otroU['avatar'] ?? 0) as int, 38, '${otroU['status']}', punto: false),
               const SizedBox(width: 6),
             ],
             ConstrainedBox(
-              constraints: BoxConstraints(maxWidth: c.maxWidth * .76),
+              constraints: BoxConstraints(maxWidth: esAudio ? math.min(340.0, c.maxWidth - (mio ? 40 : 82)) : c.maxWidth * .76),
               child: Column(crossAxisAlignment: mio ? CrossAxisAlignment.end : CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
                 Container(
-                  padding: const EdgeInsets.fromLTRB(12, 9, 12, 8),
+                  padding: suelto && esAudio ? EdgeInsets.zero : const EdgeInsets.fromLTRB(12, 9, 12, 8),
                   decoration: suelto ? null : BoxDecoration(image: DecorationImage(
                       image: AssetImage(mio ? 'assets/imagenes/g_azul.png' : 'assets/imagenes/g_blanco.png'), scale: 3,
                       centerSlice: const Rect.fromLTRB(15.4, 15.4, 17.2, 17.2), fit: BoxFit.fill)),
@@ -2083,8 +2061,8 @@ class _Chat extends State<Chat> {
                     Wrap(alignment: WrapAlignment.end, crossAxisAlignment: WrapCrossAlignment.end, children: [
                       borrado
                           ? const Text('🚫 Se eliminó este mensaje', style: TextStyle(fontSize: 14, fontStyle: FontStyle.italic, color: Colors.black45))
-                          : cuerpo(m, mio),
-                      meta,
+                          : cuerpo(m, mio, esAudio ? meta : null),
+                      if (!esAudio) meta,
                     ]),
                   ]),
                 ),
@@ -2810,14 +2788,14 @@ class _Chat extends State<Chat> {
               return Padding(
                 padding: const EdgeInsets.only(left: 10, top: 4),
                 child: Row(children: [
-                  SizedBox(width: 38, height: 38, child: FittedBox(child: Avatar('${contacto['username']}', (contacto['avatar'] ?? 0) as int, 68, '${contacto['status']}'))),
+                  Avatar('${contacto['username']}', (contacto['avatar'] ?? 0) as int, 38, '${contacto['status']}', punto: false),
                   const SizedBox(width: 6),
                   const Escribiendo(),
                 ]),
               );
             }
             final j = i - extra;
-            return j == todos.length ? consejo : linea(todos[todos.length - 1 - j]);
+            return j == todos.length ? consejo : conFecha(todos[todos.length - 1 - j]);
           },
         ),
       );
@@ -2832,7 +2810,7 @@ class _Chat extends State<Chat> {
             color: halladas.isNotEmpty && halladas[actual]['id'] == m['id']
                 ? const Color(0xFFFFE27A)
                 : halladas.any((h) => h['id'] == m['id']) ? const Color(0xFFFFF6CC) : null,
-            child: linea(m),
+            child: conFecha(m),
           ),
       ]),
     );
@@ -2934,52 +2912,147 @@ class _Chat extends State<Chat> {
   bool aceptaDictado = false;
   String? idioma;
 
+  Timer? relojVoz, relojAnuncio;
+  bool oido = false, iniciandoVoz = false;
+  String? anuncio; // aviso pequeño sobre la caja de escribir
+
+  void anunciar(String t, {bool fijo = false}) {
+    relojAnuncio?.cancel();
+    if (!mounted) return;
+    setState(() => anuncio = t);
+    if (!fijo) {
+      relojAnuncio = Timer(const Duration(seconds: 3), () {
+        if (mounted) setState(() => anuncio = null);
+      });
+    }
+  }
+
+  // Único punto donde se apaga el dictado: así el puntito rojo nunca se queda pegado
+  void terminarDictado() {
+    if (!dictando) return;
+    dictando = false;
+    aceptaDictado = false;
+    relojVoz?.cancel();
+    voz.cancel();
+    anunciar(oido ? '✅ Listo, ya puedes enviar' : 'No te he oído. Inténtalo de nuevo');
+  }
+
+  void esperarVoz(int segundos) {
+    relojVoz?.cancel();
+    relojVoz = Timer(Duration(seconds: segundos), terminarDictado);
+  }
+
   Future<void> dictar() async {
     if (dictando) {
-      // Segundo toque: se para el dictado y se envía lo dictado
+      // Segundo toque: se para de escuchar y se termina de escribir (no envía solo)
+      anunciar('⏳ Transcribiendo… espera', fijo: true);
+      esperarVoz(3);
       await voz.stop();
-      await Future.delayed(const Duration(milliseconds: 900));
-      aceptaDictado = false;
-      if (!mounted) return;
-      setState(() => dictando = false);
-      if (texto.text.trim().isNotEmpty) enviar();
       return;
     }
+    if (iniciandoVoz) return;
     if (grabando || subiendo) return aviso(context, 'Termina la nota de voz o el envío antes de dictar.');
-    final ok = await voz.initialize(
-      onStatus: (s) {
-        if ((s == 'done' || s == 'notListening') && mounted) setState(() => dictando = false);
-      },
-      onError: (e) {
-        if (mounted) {
-          setState(() => dictando = false);
-          aviso(context, 'No se pudo dictar (${e.errorMsg}).');
+    iniciandoVoz = true;
+    try {
+      if (!await voz.initialize()) {
+        if (mounted) aviso(context, 'Este móvil no permite el dictado por voz, o falta el permiso del micrófono.');
+        return;
+      }
+      // El motor de voz es único: hay que apuntar los avisos a este chat cada vez
+      voz.statusListener = (s) {
+        if (s == 'done') terminarDictado();
+        if (s == 'notListening' && dictando) esperarVoz(3);
+      };
+      voz.errorListener = (e) {
+        terminarDictado();
+        if (e.errorMsg.contains('permission') || e.errorMsg.contains('network')) {
+          anunciar('No se pudo dictar. Revisa el micrófono y la conexión');
         }
-      },
-    );
-    if (!ok) return aviso(context, 'Este móvil no permite el dictado por voz, o falta el permiso del micrófono.');
-    if (idioma == null) {
-      try {
-        final ls = await voz.locales();
-        final es = ls.where((x) => x.localeId.toLowerCase().replaceAll('-', '_') == 'es_es');
-        idioma = es.isNotEmpty ? es.first.localeId : (await voz.systemLocale())?.localeId;
-      } catch (_) {}
+      };
+      if (idioma == null) {
+        try {
+          final ls = await voz.locales();
+          final es = ls.where((x) => x.localeId.toLowerCase().replaceAll('-', '_') == 'es_es');
+          idioma = es.isNotEmpty ? es.first.localeId : (await voz.systemLocale())?.localeId;
+        } catch (_) {}
+      }
+      if (!mounted) return;
+      baseDictado = texto.text.trim().isEmpty ? '' : '${texto.text.trimRight()} ';
+      aceptaDictado = true;
+      oido = false;
+      setState(() => dictando = true);
+      anunciar('🎙️ Habla… podrás enviar al terminar', fijo: true);
+      esperarVoz(8); // si nadie habla, se apaga solo
+      await voz.listen(
+        localeId: idioma,
+        pauseFor: const Duration(seconds: 5),
+        listenFor: const Duration(seconds: 120),
+        listenOptions: stt.SpeechListenOptions(partialResults: true, listenMode: stt.ListenMode.dictation, onDevice: false, autoPunctuation: true),
+        onResult: (r) {
+          if (!mounted || !aceptaDictado) return;
+          if (r.recognizedWords.isNotEmpty) {
+            oido = true;
+            texto.text = baseDictado + r.recognizedWords;
+            texto.selection = TextSelection.collapsed(offset: texto.text.length);
+          }
+          if (r.finalResult) {
+            terminarDictado();
+          } else {
+            esperarVoz(8);
+          }
+        },
+      );
+    } catch (_) {
+      terminarDictado();
+    } finally {
+      iniciandoVoz = false;
     }
-    baseDictado = texto.text.trim().isEmpty ? '' : '${texto.text.trimRight()} ';
-    aceptaDictado = true;
-    setState(() => dictando = true);
-    await voz.listen(
-      localeId: idioma,
-      pauseFor: const Duration(seconds: 6),
-      listenFor: const Duration(seconds: 120),
-      listenOptions: stt.SpeechListenOptions(partialResults: true, listenMode: stt.ListenMode.dictation, onDevice: false, autoPunctuation: true),
-      onResult: (r) {
-        if (!aceptaDictado) return; // evita que un resultado tardío vuelva a escribir el texto ya enviado
-        texto.text = baseDictado + r.recognizedWords;
-        texto.selection = TextSelection.collapsed(offset: texto.text.length);
-      },
-    );
   }
+
+  // ---------- Fecha flotante al desplazarse ----------
+  final fechaVista = ValueNotifier<String?>(null);
+  final zonaChat = GlobalKey();
+  Timer? relojFecha;
+
+  String nombreDia(int ms) {
+    const meses = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+    final d = DateTime.fromMillisecondsSinceEpoch(ms), hoy = DateTime.now();
+    final dias = DateTime.utc(hoy.year, hoy.month, hoy.day).difference(DateTime.utc(d.year, d.month, d.day)).inDays;
+    final t = '${d.day} de ${meses[d.month - 1]}${d.year == hoy.year ? '' : ' de ${d.year}'}';
+    return dias == 0 ? 'Hoy, $t' : (dias == 1 ? 'Ayer, $t' : t);
+  }
+
+  bool alDesplazar(ScrollNotification n) {
+    if (n.depth != 0) return false;
+    if (n is ScrollUpdateNotification) {
+      relojFecha?.cancel();
+      final caja = zonaChat.currentContext?.findRenderObject() as RenderBox?;
+      if (caja == null) return false;
+      // Busca el mensaje que está arriba del todo
+      for (var y = 6.0; y < 90; y += 14) {
+        final golpe = BoxHitTestResult();
+        caja.hitTest(golpe, position: Offset(caja.size.width / 2, y));
+        final hallado = golpe.path.map((e) => e.target).whereType<RenderMetaData>().where((r) => r.metaData is int);
+        if (hallado.isNotEmpty) {
+          fechaVista.value = nombreDia(hallado.first.metaData as int);
+          break;
+        }
+      }
+    } else if (n is ScrollEndNotification) {
+      relojFecha?.cancel();
+      relojFecha = Timer(const Duration(milliseconds: 1500), () => fechaVista.value = null);
+    }
+    return false;
+  }
+
+  Widget conFecha(Map m) => MetaData(metaData: m['created_at'], behavior: HitTestBehavior.opaque, child: linea(m));
+
+  Widget pastilla(String t) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 7),
+        decoration: const BoxDecoration(image: DecorationImage(image: AssetImage('assets/imagenes/globo_fecha.png'), scale: 3.6,
+            centerSlice: Rect.fromLTRB(15, 13.8, 137, 14), fit: BoxFit.fill)),
+        child: Text(t, style: const TextStyle(fontSize: 13, color: Color(0xFF0B1B4A))),
+      );
 
   Widget botonImg(String img, String ayuda, VoidCallback? alTocar, {bool rojo = false}) => Semantics(
         button: true,
@@ -2999,12 +3072,7 @@ class _Chat extends State<Chat> {
         opacity: subiendo ? .4 : 1,
         child: botonImg('chat_enviar.png', 'Enviar', subiendo
             ? null
-            : () {
-                aceptaDictado = false;
-                dictando = false;
-                voz.cancel();
-                enviar();
-              }),
+            : enviar),
       );
 
   Widget boton(String ayuda, VoidCallback f) => Semantics(
@@ -3045,7 +3113,7 @@ class _Chat extends State<Chat> {
                 zona(448, 92, 72, 70, 'Videollamada', () => llamarA(true)),
                 zona(530, 92, 72, 70, 'Llamada', () => llamarA(false)),
                 zona(606, 92, 56, 70, 'Más opciones', menuChat),
-                arriba(80, 88, 84, 84, GestureDetector(
+                arriba(78, 84, 92, 92, GestureDetector(
                     onLongPress: esGrupo ? () => opcionesMiembro(primero) : null,
                     child: FittedBox(child: esGrupo
                         ? Image.asset('assets/imagenes/grupo.png')
@@ -3062,7 +3130,26 @@ class _Chat extends State<Chat> {
                   bottom: 336 * s,
                   child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                     if (fijados.isNotEmpty) bannerFijado(),
-                    Expanded(child: FondoVivo(de: otro, child: conversacion(todos))),
+                    Expanded(
+                      child: Stack(children: [
+                        Positioned.fill(
+                          child: NotificationListener<ScrollNotification>(
+                            onNotification: alDesplazar,
+                            child: KeyedSubtree(key: zonaChat, child: FondoVivo(de: otro, child: conversacion(todos))),
+                          ),
+                        ),
+                        Positioned(
+                          top: 4,
+                          left: 0,
+                          right: 0,
+                          child: IgnorePointer(
+                            child: Center(child: ValueListenableBuilder<String?>(
+                                valueListenable: fechaVista, builder: (_, t, __) => t == null ? const SizedBox() : pastilla(t))),
+                          ),
+                        ),
+                        if (anuncio != null) Positioned(bottom: 6, left: 12, right: 12, child: IgnorePointer(child: Center(child: pastilla(anuncio!)))),
+                      ]),
+                    ),
                   ]),
                 ),
                 Positioned(
@@ -3080,7 +3167,7 @@ class _Chat extends State<Chat> {
                 abajo(20, 236, 68, 68, boton('Emoticonos', () { if (!grabando) setState(() { emojis = !emojis; fuentes = false; }); })),
                 abajo(405, 234, 70, 70, boton('Enviar archivo', () { if (!subiendo && !grabando) menuAdjuntar(); })),
                 abajo(482, 234, 66, 70, boton('Nota de voz', iniciarGrabacion)),
-                abajo(572, 224, 88, 90, boton('Enviar', () { if (subiendo) return; aceptaDictado = false; dictando = false; voz.cancel(); enviar(); })),
+                abajo(572, 224, 88, 90, boton('Enviar', () { if (!subiendo) enviar(); })),
                 abajo(9, 86, 128, 105, boton('Guiños', elegirGuino)),
                 abajo(140, 86, 128, 105, boton('Zumbido', zumbar)),
                 abajo(271, 86, 128, 105, boton('Mensajes temporales', menuTemporales)),
@@ -3208,13 +3295,14 @@ _NotaVozState? _notaActiva;
 class NotaVoz extends StatefulWidget {
   final Map f;
   final int? fecha;
-  const NotaVoz(this.f, {this.fecha, super.key});
+  final bool mio;
+  final Widget? pie; // hora y doble check
+  const NotaVoz(this.f, {this.fecha, this.mio = true, this.pie, super.key});
   @override
   State<NotaVoz> createState() => _NotaVozState();
 }
 
-class _NotaVozState extends State<NotaVoz> with SingleTickerProviderStateMixin {
-  late final onda = AnimationController(vsync: this, duration: const Duration(milliseconds: 900));
+class _NotaVozState extends State<NotaVoz> {
   AudioPlayer? p;
   final subs = <StreamSubscription>[];
   bool sonando = false, cargando = false;
@@ -3241,7 +3329,6 @@ class _NotaVozState extends State<NotaVoz> with SingleTickerProviderStateMixin {
       cargando = false;
       dur = Duration.zero;
       pos = Duration.zero;
-      onda.stop();
       preparar();
     }
   }
@@ -3259,7 +3346,6 @@ class _NotaVozState extends State<NotaVoz> with SingleTickerProviderStateMixin {
       subs.add(jug.onPlayerStateChanged.listen((e) {
         if (!mounted) return;
         setState(() => sonando = e == PlayerState.playing);
-        sonando ? onda.repeat() : onda.stop();
       }));
       subs.add(jug.onDurationChanged.listen((d) {
         if (mounted) setState(() => dur = d);
@@ -3316,7 +3402,6 @@ class _NotaVozState extends State<NotaVoz> with SingleTickerProviderStateMixin {
     }
     if (_notaActiva == this) _notaActiva = null;
     p?.dispose();
-    onda.dispose();
     super.dispose();
   }
 
@@ -3330,39 +3415,68 @@ class _NotaVozState extends State<NotaVoz> with SingleTickerProviderStateMixin {
       if (total > 0 && p != null && w > 0) p!.seek(Duration(milliseconds: ((x / w).clamp(0.0, 1.0) * total).toInt()));
     }
 
+    String corto(Duration d) => '${d.inMinutes}:${(d.inSeconds % 60).toString().padLeft(2, '0')}';
+    const marino = Color(0xFF1D3F75);
+    const dato = TextStyle(fontSize: 11.5, color: marino);
     return Container(
-      width: 250,
-      padding: const EdgeInsets.all(6),
-      decoration: const BoxDecoration(image: DecorationImage(image: AssetImage('assets/imagenes/g_voz.png'), scale: 3,
-          centerSlice: Rect.fromLTRB(15.4, 15.4, 17.2, 17.2), fit: BoxFit.fill)),
+      width: 340,
+      padding: const EdgeInsets.fromLTRB(9, 8, 12, 7),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight,
+            colors: widget.mio ? const [Color(0xFFF5F9FF), Color(0xFFCDE3FC), Color(0xFFA6CFFC)] : const [Color(0xFFFFFFFF), Color(0xFFEDF3FD), Color(0xFFD6E6FB)]),
+        borderRadius: BorderRadius.circular(34),
+        border: Border.all(color: const Color(0xFFA9CCF6), width: 1.2),
+        boxShadow: const [BoxShadow(color: Color(0x1F1B5FC0), blurRadius: 5, offset: Offset(0, 2))],
+      ),
       child: Row(children: [
         GestureDetector(
           onTap: alternar,
-          child: sonando
-              ? const CircleAvatar(radius: 20, backgroundColor: Color(0xFF006AF0), child: Icon(Icons.pause, color: Colors.white))
-              : Image.asset('assets/imagenes/g_play.png', width: 40),
+          child: Container(
+            width: 46,
+            height: 46,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF0FA3FF), Color(0xFF0557F0)]),
+              border: Border.all(color: Colors.white, width: 1.5),
+              boxShadow: const [BoxShadow(color: Color(0x400560F0), blurRadius: 6)],
+            ),
+            child: Icon(sonando ? Icons.pause_rounded : Icons.play_arrow_rounded, color: Colors.white, size: 32),
+          ),
         ),
-        const SizedBox(width: 8),
+        const SizedBox(width: 7),
         Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-            LayoutBuilder(builder: (_, c) => GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTapDown: (e) => ir(e.localPosition.dx, c.maxWidth),
-                  onHorizontalDragUpdate: (e) => ir(e.localPosition.dx, c.maxWidth),
-                  child: SizedBox(
-                    height: 30,
-                    child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                      for (var i = 0; i < 30; i++)
-                        Container(
-                          width: 3,
-                          height: 7.0 + ((widget.f['url'].hashCode >> (i % 20)) + i * 7) % 22,
-                          decoration: BoxDecoration(borderRadius: BorderRadius.circular(2),
-                              color: (i + .5) / 30 <= f ? const Color(0xFF006AF0) : const Color(0xFF8F98B0)),
-                        ),
-                    ]),
-                  ),
-                )),
-            Text('${mmss(pos)} / ${mmss(dur)}  ·  ${tam(widget.f['size'] ?? 0)}', style: const TextStyle(fontSize: 11, color: Color(0xFF33405C))),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Row(children: [
+              Expanded(
+                child: LayoutBuilder(builder: (_, c) => GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTapDown: (e) => ir(e.localPosition.dx, c.maxWidth),
+                      onHorizontalDragUpdate: (e) => ir(e.localPosition.dx, c.maxWidth),
+                      child: SizedBox(height: 36, width: c.maxWidth, child: CustomPaint(painter: _Onda(f, sonando || pos > Duration.zero))),
+                    )),
+              ),
+              const SizedBox(width: 8),
+              Text(corto(dur), style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w500, color: Color(0xFF06214D))),
+            ]),
+            const SizedBox(height: 3),
+            Row(children: [
+              Expanded(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Row(children: [
+                    const Icon(Icons.headphones, size: 14, color: marino),
+                    const SizedBox(width: 3),
+                    Text('Reproducido: ${corto(pos)}', style: dato),
+                    const Text('  |  ', style: TextStyle(fontSize: 12, color: Color(0xFF0A6CE0))),
+                    const Icon(Icons.description, size: 13, color: Color(0xFF0A6CE0)),
+                    const SizedBox(width: 3),
+                    Text(tam(widget.f['size'] ?? 0), style: dato),
+                  ]),
+                ),
+              ),
+              if (widget.pie != null) widget.pie!,
+            ]),
           ]),
         ),
       ]),
@@ -3370,34 +3484,32 @@ class _NotaVozState extends State<NotaVoz> with SingleTickerProviderStateMixin {
   }
 }
 
-// Barras azules de la onda: se mueven mientras suena y se oscurece lo ya escuchado
+// Onda de la nota de voz: lo ya escuchado queda en azul fuerte
 class _Onda extends CustomPainter {
-  final Animation<double> a;
   final double avance;
-  final int semilla;
-  final bool viva;
-  _Onda(this.a, this.avance, this.semilla, this.viva) : super(repaint: a);
+  final bool empezada;
+  _Onda(this.avance, this.empezada);
+
+  static const alturas = [.2, .36, .32, .7, .68, 1.0, .68, .34, .13, .38, .66, .96, .88, .66, .49, .31, .68, .92, .76, .56, .42, .38, .52, .72, .40, .34, .22];
 
   @override
   void paint(Canvas c, Size t) {
-    final azar = math.Random(semilla);
-    final n = (t.width / 4).floor();
-    for (var i = 0; i < n; i++) {
-      var h = .2 + azar.nextDouble() * .8;
-      if (viva) h *= .55 + .45 * math.sin(a.value * 2 * math.pi + i * .9).abs();
-      final x = i * 4.0 + 2;
-      c.drawLine(
-          Offset(x, t.height / 2 * (1 - h)),
-          Offset(x, t.height / 2 * (1 + h)),
-          Paint()
-            ..color = i / n <= avance ? const Color(0xFF1565C0) : const Color(0xFF7FB6E6)
-            ..strokeWidth = 2.2
-            ..strokeCap = StrokeCap.round);
+    final paso = t.width / alturas.length;
+    for (var i = 0; i < alturas.length; i++) {
+      final g = (i + .5) / alturas.length;
+      final color = empezada
+          ? (g <= avance ? const Color(0xFF0563E0) : const Color(0xFF93C2F7))
+          : Color.lerp(const Color(0xFF0B7BEA), const Color(0xFF8BC2F8), g)!;
+      final x = paso * (i + .5), h = t.height * alturas[i] / 2;
+      c.drawLine(Offset(x, t.height / 2 - h), Offset(x, t.height / 2 + h), Paint()
+        ..color = color
+        ..strokeWidth = paso * .55
+        ..strokeCap = StrokeCap.round);
     }
   }
 
   @override
-  bool shouldRepaint(_Onda o) => true;
+  bool shouldRepaint(_Onda o) => o.avance != avance || o.empezada != empezada;
 }
 
 // ---------- Visores ----------
