@@ -521,7 +521,7 @@ class _PantallaDibujo extends State<PantallaDibujo> {
           ),
         );
     Widget fondo(String n) => Image.asset('assets/imagenes/$n.png', fit: BoxFit.fill);
-    const celdas = [244.0, 354, 453, 554, 653, 739, 835, 939];
+    const celdas = <double>[244, 354, 453, 554, 653, 739, 835, 939];
     return Stack(children: [
       Positioned(left: 0, right: 0, top: 684 * k, bottom: 175 * k, child: fondo('mano_medio')),
       en(0, 0, 969, 686, fondo('mano_arriba')),
