@@ -994,6 +994,7 @@ class _ReproductorState extends State<_Reproductor> {
   final subs = <StreamSubscription>[];
   Duration pos = Duration.zero, dur = Duration.zero;
   bool sonando = false;
+  double velocidad = 1;
 
   @override
   void initState() {
@@ -1021,7 +1022,11 @@ class _ReproductorState extends State<_Reproductor> {
       content: Row(children: [
         IconButton(
             icon: Icon(sonando ? Icons.pause : Icons.play_arrow),
-            onPressed: () => sonando ? p.pause() : p.play(DeviceFileSource(widget.ruta), position: pos >= dur ? Duration.zero : pos)),
+            onPressed: () async {
+              if (sonando) return p.pause();
+              await p.play(DeviceFileSource(widget.ruta), position: pos >= dur ? Duration.zero : pos);
+              await p.setPlaybackRate(velocidad);
+            }),
         Expanded(
           child: Slider(
             value: pos.inMilliseconds.toDouble().clamp(0, total > 0 ? total : 0).toDouble(),
@@ -1031,7 +1036,17 @@ class _ReproductorState extends State<_Reproductor> {
         ),
         Text(_duracion(dur.inMilliseconds)),
       ]),
-      actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cerrar'))],
+      actions: [
+        for (final v in const [1.0, 1.5, 2.0])
+          TextButton(
+              onPressed: () {
+                setState(() => velocidad = v);
+                if (sonando) p.setPlaybackRate(v);
+              },
+              child: Text(v == 1.5 ? '1,5x' : '${v.toInt()}x',
+                  style: TextStyle(fontWeight: velocidad == v ? FontWeight.bold : FontWeight.normal, decoration: velocidad == v ? TextDecoration.underline : null))),
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cerrar')),
+      ],
     );
   }
 }

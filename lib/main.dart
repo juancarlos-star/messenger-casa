@@ -1,7 +1,6 @@
 import 'package:share_plus/share_plus.dart';
 import 'dart:typed_data';
 import 'dart:math' as math;
-import 'package:flutter/rendering.dart' show RenderMetaData, BoxHitTestResult;
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -1531,6 +1530,7 @@ class _Chat extends State<Chat> {
   @override
   void initState() {
     super.initState();
+    scroll.addListener(mostrarFecha);
     sub = eventos.stream.listen((e) {
       final grupoEv = e['group'];
       // ¿Es de esta conversación? (en un chat de dos no se mezcla lo de los grupos)
@@ -2045,12 +2045,13 @@ class _Chat extends State<Chat> {
           crossAxisAlignment: esAudio || mio ? CrossAxisAlignment.center : CrossAxisAlignment.start,
           mainAxisAlignment: mio ? MainAxisAlignment.end : MainAxisAlignment.start,
           children: [
+            if (mio && f != null && !borrado) opcionesArchivo(f),
             if (!mio) ...[
               Avatar('${otroU['username']}', (otroU['avatar'] ?? 0) as int, 38, '${otroU['status']}', punto: false),
               const SizedBox(width: 6),
             ],
             ConstrainedBox(
-              constraints: BoxConstraints(maxWidth: esAudio ? math.min(340.0, c.maxWidth - (mio ? 40 : 82)) : c.maxWidth * .76),
+              constraints: BoxConstraints(maxWidth: esAudio ? math.min(340.0, c.maxWidth - (f != null ? 82 : 44)) : math.min(c.maxWidth * .76, c.maxWidth - (f != null ? 82 : 44))),
               child: Column(crossAxisAlignment: mio ? CrossAxisAlignment.end : CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
                 Container(
                   padding: suelto && esAudio ? EdgeInsets.zero : const EdgeInsets.fromLTRB(12, 9, 12, 8),
@@ -2071,15 +2072,73 @@ class _Chat extends State<Chat> {
                 if (!borrado) reaccionesVista(m),
               ]),
             ),
-            if (f != null && !borrado)
-              GestureDetector(
-                onTap: () => compartirArchivo(f),
-                child: Padding(padding: const EdgeInsets.only(left: 6), child: Image.asset('assets/imagenes/g_compartir.png', width: 32)),
-              ),
+            if (f != null && !borrado && !mio) opcionesArchivo(f),
+            if (mio) ...[
+              const SizedBox(width: 6),
+              Avatar(yo, miAvatar, 38, '', punto: false),
+            ],
           ],
         )),
       ),
     );
+  }
+
+  Widget opcionesArchivo(Map f) => GestureDetector(
+        onTap: () => menuArchivo(f),
+        child: Padding(padding: const EdgeInsets.symmetric(horizontal: 3), child: Image.asset('assets/imagenes/g_compartir.png', width: 32)),
+      );
+
+  Future<void> menuArchivo(Map f) async {
+    ListTile fila(BuildContext c, IconData i, String t, String v) => ListTile(leading: Icon(i, color: azul), title: Text(t), onTap: () => Navigator.pop(c, v));
+    final v = await showModalBottomSheet<String>(
+      context: context,
+      builder: (c) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          fila(c, Icons.forward, 'Reenviar a un contacto', 'reenviar'),
+          fila(c, Icons.download, 'Descargar al móvil', 'bajar'),
+          fila(c, Icons.share, 'Compartir con otras apps', 'compartir'),
+        ]),
+      ),
+    );
+    if (v == 'reenviar') await reenviar(f: f);
+    if (v == 'bajar') await descargar(f);
+    if (v == 'compartir') await compartirArchivo(f);
+  }
+
+  Future<void> descargar(Map f) async {
+    try {
+      aviso(context, 'Preparando la descarga…');
+      final bytes = await File(await bajar(f)).readAsBytes();
+      // Abre la ventana de Android para elegir dónde guardarlo (Descargas, Música…)
+      final destino = await sinSonido(() => FilePicker.platform.saveFile(fileName: '${f['name']}', bytes: bytes));
+      if (destino != null && mounted) aviso(context, 'Guardado en el móvil');
+    } catch (e) {
+      if (mounted) aviso(context, e);
+    }
+  }
+
+  Future<void> reenviar({Map? f, String texto = ''}) async {
+    try {
+      final cs = await api('GET', 'contacts') as List;
+      if (!mounted) return;
+      final c = await showDialog<Map>(
+        context: context,
+        builder: (d) => SimpleDialog(title: const Text('Reenviar a…'), children: [
+          for (final x in cs) SimpleDialogOption(onPressed: () => Navigator.pop(d, x as Map), child: Text('${x['display_name']}', style: const TextStyle(fontSize: 17))),
+        ]),
+      );
+      if (c == null || !mounted) return;
+      aviso(context, 'Reenviando a ${c['display_name']}…');
+      if (f != null) {
+        await subirArchivo('POST', 'messages/${c['username']}', await bajar(f), '${f['name']}', {'text': ''});
+      } else {
+        await api('POST', 'messages/${c['username']}', {'text': texto});
+      }
+      if (mounted) aviso(context, 'Reenviado a ${c['display_name']}');
+      await cargar();
+    } catch (e) {
+      if (mounted) aviso(context, e);
+    }
   }
 
   Future<void> compartirArchivo(Map f) async {
@@ -2204,6 +2263,8 @@ class _Chat extends State<Chat> {
               title: Text(m['pinned_at'] != null ? 'Quitar de fijados' : 'Fijar mensaje'),
               onTap: () => Navigator.pop(c, 'fijar'),
             ),
+          if (!borrado && t.isNotEmpty && m['file'] == null)
+            ListTile(leading: const Icon(Icons.forward), title: const Text('Reenviar a un contacto'), onTap: () => Navigator.pop(c, 'reenviar')),
           if (t.isNotEmpty) ListTile(leading: const Icon(Icons.copy), title: const Text('Copiar texto'), onTap: () => Navigator.pop(c, 'copiar')),
           if (!borrado && t.startsWith('⏰ Recordatorio:') && m['from'] != yo)
             ListTile(leading: const Icon(Icons.check_circle, color: Colors.green), title: const Text('Marcar como hecho'), onTap: () => Navigator.pop(c, 'hecho')),
@@ -2222,7 +2283,9 @@ class _Chat extends State<Chat> {
       ),
     );
     if (accion == null || !mounted) return;
-    if (accion == 'guino') {
+    if (accion == 'reenviar') {
+      await reenviar(texto: t);
+    } else if (accion == 'guino') {
       await verGuinoPropio(context, m['file'] as Map);
     } else if (accion == 'hecho') {
       try {
@@ -3026,30 +3089,29 @@ class _Chat extends State<Chat> {
     return dias == 0 ? 'Hoy, $t' : (dias == 1 ? 'Ayer, $t' : t);
   }
 
-  bool alDesplazar(ScrollNotification n) {
-    if (n.depth != 0) return false;
-    if (n is ScrollUpdateNotification) {
-      relojFecha?.cancel();
-      final caja = zonaChat.currentContext?.findRenderObject() as RenderBox?;
-      if (caja == null) return false;
-      // Busca el mensaje que está arriba del todo
-      for (var y = 6.0; y < 90; y += 14) {
-        final golpe = BoxHitTestResult();
-        caja.hitTest(golpe, position: Offset(caja.size.width / 2, y));
-        final hallado = golpe.path.map((e) => e.target).whereType<RenderMetaData>().where((r) => r.metaData is int);
-        if (hallado.isNotEmpty) {
-          fechaVista.value = nombreDia(hallado.first.metaData as int);
-          break;
-        }
+  final marcas = <_MarcaState>{};
+
+  void mostrarFecha() {
+    final area = zonaChat.currentContext?.findRenderObject() as RenderBox?;
+    if (area == null || !area.hasSize) return;
+    int? dia;
+    var mejor = double.infinity;
+    for (final x in marcas) {
+      final caja = x.context.findRenderObject() as RenderBox?;
+      if (caja == null || !caja.attached || !caja.hasSize) continue;
+      final y = caja.localToGlobal(Offset.zero, ancestor: area).dy;
+      if (y + caja.size.height > 8 && y < mejor) {
+        mejor = y;
+        dia = x.widget.ms;
       }
-    } else if (n is ScrollEndNotification) {
-      relojFecha?.cancel();
-      relojFecha = Timer(const Duration(milliseconds: 1500), () => fechaVista.value = null);
     }
-    return false;
+    if (dia == null) return;
+    fechaVista.value = nombreDia(dia);
+    relojFecha?.cancel();
+    relojFecha = Timer(const Duration(milliseconds: 1800), () => fechaVista.value = null);
   }
 
-  Widget conFecha(Map m) => MetaData(metaData: m['created_at'], behavior: HitTestBehavior.opaque, child: linea(m));
+  Widget conFecha(Map m) => _Marca(m['created_at'] as int, marcas, linea(m), key: ValueKey('f${m['id'] ?? m['created_at']}'));
 
   // Globo de la fecha: color liso, sin estirar imágenes
   Widget pastilla(String t) => Container(
@@ -3159,10 +3221,7 @@ class _Chat extends State<Chat> {
                     Expanded(
                       child: Stack(children: [
                         Positioned.fill(
-                          child: NotificationListener<ScrollNotification>(
-                            onNotification: alDesplazar,
-                            child: KeyedSubtree(key: zonaChat, child: FondoVivo(de: otro, child: conversacion(todos))),
-                          ),
+                          child: KeyedSubtree(key: zonaChat, child: FondoVivo(de: otro, child: conversacion(todos))),
                         ),
                         Positioned(
                           top: 4,
@@ -3319,6 +3378,32 @@ class _Globo extends ShapeBorder {
 // ---------- Reproductor de notas de voz ----------
 _NotaVozState? _notaActiva;
 
+class _Marca extends StatefulWidget {
+  final int ms;
+  final Set<_MarcaState> lista;
+  final Widget child;
+  const _Marca(this.ms, this.lista, this.child, {super.key});
+  @override
+  State<_Marca> createState() => _MarcaState();
+}
+
+class _MarcaState extends State<_Marca> {
+  @override
+  void initState() {
+    super.initState();
+    widget.lista.add(this);
+  }
+
+  @override
+  void dispose() {
+    widget.lista.remove(this);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
+
 class NotaVoz extends StatefulWidget {
   final Map f;
   final int? fecha;
@@ -3393,6 +3478,13 @@ class _NotaVozState extends State<NotaVoz> {
     if (mounted) setState(() => cargando = false);
   }
 
+  double velocidad = 1;
+
+  Future<void> cambiarVelocidad() async {
+    setState(() => velocidad = velocidad == 1 ? 1.5 : (velocidad == 1.5 ? 2 : 1));
+    if (sonando) await p?.setPlaybackRate(velocidad);
+  }
+
   Future<void> alternar() async {
     if (cargando) return;
     try {
@@ -3409,6 +3501,7 @@ class _NotaVozState extends State<NotaVoz> {
       } else {
         await p!.resume();
       }
+      await p!.setPlaybackRate(velocidad);
     } catch (e) {
       if (mounted) aviso(context, e);
     }
@@ -3483,7 +3576,17 @@ class _NotaVozState extends State<NotaVoz> {
                     )),
               ),
               const SizedBox(width: 8),
-              Text(corto(dur), style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w500, color: Color(0xFF06214D))),
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: cambiarVelocidad,
+                child: Container(
+                  width: 42,
+                  height: 28,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(color: const Color(0xFF0A6CE0), borderRadius: BorderRadius.circular(14)),
+                  child: Text(velocidad == 1.5 ? '1,5x' : '${velocidad.toInt()}x', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Colors.white)),
+                ),
+              ),
             ]),
             const SizedBox(height: 3),
             Row(children: [
@@ -3494,7 +3597,7 @@ class _NotaVozState extends State<NotaVoz> {
                   child: Row(children: [
                     const Icon(Icons.headphones, size: 14, color: marino),
                     const SizedBox(width: 3),
-                    Text('Reproducido: ${corto(pos)}', style: dato),
+                    Text('${corto(pos)}/${corto(dur)}', style: dato),
                     const Text('  |  ', style: TextStyle(fontSize: 12, color: Color(0xFF0A6CE0))),
                     const Icon(Icons.description, size: 13, color: Color(0xFF0A6CE0)),
                     const SizedBox(width: 3),
@@ -3649,6 +3752,12 @@ class _VisorVideo extends State<VisorVideo> {
                     IconButton(
                         icon: Icon(c.value.isPlaying ? Icons.pause : Icons.play_arrow, color: Colors.white, size: 40),
                         onPressed: () => c.value.isPlaying ? c.pause() : c.play()),
+                    TextButton(
+                        onPressed: () {
+                          final v = c.value.playbackSpeed;
+                          c.setPlaybackSpeed(v == 1 ? 1.5 : (v == 1.5 ? 2 : 1));
+                        },
+                        child: Text('Velocidad ${'${c.value.playbackSpeed}'.replaceAll('.0', '').replaceAll('.', ',')}x', style: const TextStyle(color: Colors.white, fontSize: 16))),
                     const SizedBox(height: 12),
                   ]),
       );
