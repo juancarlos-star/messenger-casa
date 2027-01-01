@@ -1271,6 +1271,7 @@ class Chat extends StatefulWidget {
 
 class _Chat extends State<Chat> {
   final texto = TextEditingController();
+  final textoScroll = ScrollController();
   late Map contacto = widget.contacto;
   List mensajes = [];
   bool escribiendo = false, enviando = false, subiendo = false, emojis = false, fuentes = false;
@@ -1590,6 +1591,7 @@ class _Chat extends State<Chat> {
   @override
   void dispose() {
     foco.dispose();
+    textoScroll.dispose();
     sub?.cancel();
     alVolver?.dispose();
     chatsAbiertos.remove(otro);
@@ -2992,6 +2994,10 @@ class _Chat extends State<Chat> {
             oido = true;
             texto.text = baseDictado + r.recognizedWords;
             texto.selection = TextSelection.collapsed(offset: texto.text.length);
+            // Muestra siempre lo último que se ha dictado
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted && textoScroll.hasClients) textoScroll.jumpTo(textoScroll.position.maxScrollExtent);
+            });
           }
           if (r.finalResult) {
             terminarDictado();
@@ -3193,18 +3199,19 @@ class _Chat extends State<Chat> {
                 abajo(271, 86, 128, 105, boton('Mensajes temporales', menuTemporales)),
                 abajo(402, 86, 128, 105, boton('Voz a texto', dictar)),
                 abajo(533, 86, 128, 105, boton('Escritura a mano', abrirDibujo)),
-                abajo(102, 236, 296, 68, Listener(
+                abajo(102, 230, 296, 80, Listener(
                     onPointerDown: (_) {
                       foco.canRequestFocus = true;
                       if (!puedeEscribir) setState(() => puedeEscribir = true);
                     },
                     child: Center(child: TextField(
                       controller: texto,
+                      scrollController: textoScroll,
                       focusNode: foco,
                       canRequestFocus: puedeEscribir,
                       minLines: 1,
                       maxLines: 2,
-                      style: EstiloTexto.aplicar(const TextStyle(fontSize: 16, color: Colors.black)),
+                      style: EstiloTexto.aplicar(const TextStyle(fontSize: 16, color: Colors.black)).copyWith(fontSize: 15, height: 1.2),
                       decoration: InputDecoration.collapsed(
                           hintText: pend != null ? 'Añade un comentario' : 'Escribe un mensaje',
                           hintStyle: const TextStyle(color: Color(0xFF7A89A8), fontSize: 16)),
