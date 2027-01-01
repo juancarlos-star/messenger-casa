@@ -13,6 +13,8 @@ import 'gmail.dart';
 import 'noticias.dart';
 import 'dibujo.dart';
 import 'destacados.dart';
+import 'historias.dart';
+import 'silencios.dart';
 import 'enlaces.dart';
 import 'fuentes.dart';
 import 'funciones.dart';
@@ -201,6 +203,7 @@ void emergente(Map m) {
   }
   if (enLlamada) return; // con una llamada sonando no salen avisos de mensaje encima
   final clave = '${m['group'] ?? m['from']}';
+  if (estaSilenciado(clave)) return;
   final estadoApp = WidgetsBinding.instance.lifecycleState;
   final visible = estadoApp == null || estadoApp == AppLifecycleState.resumed;
   if (visible && chatsAbiertos.isNotEmpty && chatsAbiertos.last == clave) {
@@ -262,7 +265,8 @@ Future<void> main() async {
       if ('${e['message']['text']}'.startsWith(marcaSos)) alarmaSos();
       if ('${e['message']['text']}'.startsWith('⏰ Recordatorio:')) sonarZumbido();
     }
-    if (e['type'] == 'buzz') sonarZumbido();
+    if (e['type'] == 'buzz' && !estaSilenciado(e['from'])) sonarZumbido();
+    if (e['type'] == 'hello') cargarSilencios();
   });
   ciclo = AppLifecycleListener(onShow: () {
     candadoAlVolver();
@@ -947,7 +951,7 @@ class _Contactos extends State<Contactos> {
   // ---------- Diseño: todo se mide sobre fondo_moderno (672 x 1456) ----------
   static const _azulNombre = Color(0xFF07135A);
   static const _azulSel = Color(0xFF0A68F5);
-  int pestana = 0; // 0 Contactos, 1 Chats, 2 Llamadas, 3 Más
+  int pestana = 0; // 0 Contactos, 1 Chats, 2 Historias, 3 Más
 
   // "(n)" a la derecha de cada icono de la barra superior
   Widget cifra(Object n) => Align(
@@ -997,7 +1001,7 @@ class _Contactos extends State<Contactos> {
     if (i == 3) return abrirMas();
     setState(() => pestana = i);
     if (i == 2) {
-      await abrirPerdidas();
+      await Navigator.push(context, MaterialPageRoute(builder: (_) => const PantallaHistorias()));
       if (mounted) setState(() => pestana = 0);
     }
   }
@@ -1141,6 +1145,12 @@ class _Contactos extends State<Contactos> {
               overflow: TextOverflow.ellipsis,
               style: TextStyle(fontSize: 27 * k),
             ),
+          ),
+          ValueListenableBuilder(
+            valueListenable: silencios,
+            builder: (_, __, ___) => estaSilenciado(c['username'])
+                ? Icon(Icons.notifications_off, size: 28 * k, color: const Color(0xFF5B6B85))
+                : const SizedBox(),
           ),
           if (n > 0) Text('($n)', style: TextStyle(fontSize: 28 * k, fontWeight: FontWeight.bold, color: _azulNombre)),
           SizedBox(width: 18 * k),
@@ -2158,6 +2168,8 @@ class _Chat extends State<Chat> {
     final w = MediaQuery.of(context).size.width;
     final accion = await showMenu<VoidCallback>(context: context, position: RelativeRect.fromLTRB(w, 90, 8, 0), items: [
       op(Icons.search, 'Buscar en el chat', abrirBusqueda),
+      op(estaSilenciado(otro) ? Icons.notifications_off : Icons.notifications_off_outlined,
+          estaSilenciado(otro) ? 'Chat silenciado' : 'Silenciar chat', () => menuSilenciar(context, otro)),
       op(Icons.star, 'Mensajes destacados', () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PantallaDestacados()))),
       op(Icons.push_pin_outlined, 'Mensajes fijados', () => fijados.isEmpty ? aviso(context, 'No hay mensajes fijados.') : verFijados()),
       op(Icons.location_on_outlined, 'Compartir ubicación', compartirUbicacion),
@@ -3119,10 +3131,13 @@ class _Chat extends State<Chat> {
 
   Widget conFecha(Map m) => _Marca(m['created_at'] as int, marcas, linea(m), key: ValueKey('f${m['id'] ?? m['created_at']}'));
 
-  // Globo de la fecha: color liso, sin estirar imágenes
+  // Globo de la fecha (globo_fecha.png): solo se estira el centro, las puntas no se deforman
   Widget pastilla(String t) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-        decoration: BoxDecoration(color: const Color(0xFFE6EEFB), borderRadius: BorderRadius.circular(20)),
+        constraints: const BoxConstraints(minHeight: 32),
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 7),
+        decoration: const BoxDecoration(image: DecorationImage(
+            image: AssetImage('assets/imagenes/globo_fecha.png'), scale: 3.125,
+            centerSlice: Rect.fromLTRB(16, 15.7, 159.3, 16.3), fit: BoxFit.fill)),
         child: Text(t, style: const TextStyle(fontSize: 13, color: Color(0xFF0B1B4A))),
       );
 
