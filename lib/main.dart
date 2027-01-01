@@ -1627,7 +1627,7 @@ class _Chat extends State<Chat> {
   }
 
   Future<void> enviar() async {
-    if (dictando) return anunciar('⏳ Transcribiendo… aún no puedes enviar', fijo: true);
+    if (dictando) return anunciar('Transcribiendo… aún no puedes enviar', fijo: true);
     if (grabando) {
       await enviarNota();
       return;
@@ -2224,7 +2224,7 @@ class _Chat extends State<Chat> {
       await verGuinoPropio(context, m['file'] as Map);
     } else if (accion == 'hecho') {
       try {
-        await api('POST', 'messages/$otro', {'text': '✅ Hecho: ${t.substring('⏰ Recordatorio:'.length).trim()}'});
+        await api('POST', 'messages/$otro', {'text': 'Hecho: ${t.substring('⏰ Recordatorio:'.length).trim()}'});
         await cargar();
       } catch (e) {
         if (mounted) aviso(context, e);
@@ -2641,8 +2641,6 @@ class _Chat extends State<Chat> {
     final txt = esGrupo ? '$conectados de ${miembros.length} conectados' : (estado == 'offline' ? 'No conectado' : (estados[estado] ?? 'Disponible'));
     final msg = esGrupo ? '' : '${contacto['status_text'] ?? ''}'.trim();
     return Row(mainAxisSize: MainAxisSize.min, children: [
-      Icon(Icons.circle, size: 9, color: colorEstado(esGrupo ? (conectados > 0 ? 'available' : 'offline') : estado)),
-      const SizedBox(width: 4),
       Flexible(
         child: Text(msg.isEmpty ? txt : '$txt · $msg', maxLines: 1, overflow: TextOverflow.ellipsis,
             style: const TextStyle(fontSize: 12, height: 1.2, color: Colors.white)),
@@ -2934,7 +2932,7 @@ class _Chat extends State<Chat> {
     aceptaDictado = false;
     relojVoz?.cancel();
     voz.cancel();
-    anunciar(oido ? '✅ Listo, ya puedes enviar' : 'No te he oído. Inténtalo de nuevo');
+    anunciar(oido ? 'Listo, ya puedes enviar' : 'No te he oído. Inténtalo de nuevo');
   }
 
   void esperarVoz(int segundos) {
@@ -2945,7 +2943,7 @@ class _Chat extends State<Chat> {
   Future<void> dictar() async {
     if (dictando) {
       // Segundo toque: se para de escuchar y se termina de escribir (no envía solo)
-      anunciar('⏳ Transcribiendo… espera', fijo: true);
+      anunciar('Transcribiendo… espera', fijo: true);
       esperarVoz(3);
       await voz.stop();
       return;
@@ -2981,7 +2979,7 @@ class _Chat extends State<Chat> {
       aceptaDictado = true;
       oido = false;
       setState(() => dictando = true);
-      anunciar('🎙️ Habla… podrás enviar al terminar', fijo: true);
+      anunciar('Habla… podrás enviar al terminar', fijo: true);
       esperarVoz(8); // si nadie habla, se apaga solo
       await voz.listen(
         localeId: idioma,
@@ -3047,12 +3045,34 @@ class _Chat extends State<Chat> {
 
   Widget conFecha(Map m) => MetaData(metaData: m['created_at'], behavior: HitTestBehavior.opaque, child: linea(m));
 
+  // Globo de la fecha: color liso, sin estirar imágenes
   Widget pastilla(String t) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 7),
-        decoration: const BoxDecoration(image: DecorationImage(image: AssetImage('assets/imagenes/globo_fecha.png'), scale: 3.6,
-            centerSlice: Rect.fromLTRB(15, 13.8, 137, 14), fit: BoxFit.fill)),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+        decoration: BoxDecoration(color: const Color(0xFFE6EEFB), borderRadius: BorderRadius.circular(20)),
         child: Text(t, style: const TextStyle(fontSize: 13, color: Color(0xFF0B1B4A))),
       );
+
+  // Aviso del dictado: naranja mientras trabaja, verde al terminar, rojo si falla
+  Widget globoAviso(String t) {
+    final listo = t.startsWith('Listo'), fallo = t.startsWith('No ');
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
+      decoration: BoxDecoration(
+        color: Color(listo ? 0xFF1E8A3C : (fallo ? 0xFFC62828 : 0xFFD35400)),
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: Colors.white, width: 1.5),
+        boxShadow: const [BoxShadow(color: Color(0x40000000), blurRadius: 6, offset: Offset(0, 2))],
+      ),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        Icon(listo ? Icons.check_circle : (fallo ? Icons.mic_off : Icons.mic), color: Colors.white, size: 19),
+        const SizedBox(width: 7),
+        Flexible(
+          child: Text(t, textAlign: TextAlign.center, style: const TextStyle(
+              fontFamily: 'Nunito', fontVariations: [FontVariation('wght', 800)], fontWeight: FontWeight.w800, fontSize: 15, color: Colors.white)),
+        ),
+      ]),
+    );
+  }
 
   Widget botonImg(String img, String ayuda, VoidCallback? alTocar, {bool rojo = false}) => Semantics(
         button: true,
@@ -3118,7 +3138,7 @@ class _Chat extends State<Chat> {
                     child: FittedBox(child: esGrupo
                         ? Image.asset('assets/imagenes/grupo.png')
                         : Avatar('${primero['username']}', (primero['avatar'] ?? 0) as int, 68, '${primero['status']}')))),
-                arriba(176, 88, 265, 84, Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                arriba(196, 88, 248, 84, Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text('${temporal > 0 ? '⏱ ' : ''}$nombre', maxLines: 1, overflow: TextOverflow.ellipsis,
                       style: const TextStyle(fontSize: 17, height: 1.2, fontWeight: FontWeight.bold, color: Colors.white)),
                   estadoPerfil(estado),
@@ -3147,7 +3167,7 @@ class _Chat extends State<Chat> {
                                 valueListenable: fechaVista, builder: (_, t, __) => t == null ? const SizedBox() : pastilla(t))),
                           ),
                         ),
-                        if (anuncio != null) Positioned(bottom: 6, left: 12, right: 12, child: IgnorePointer(child: Center(child: pastilla(anuncio!)))),
+                        if (anuncio != null) Positioned(bottom: 6, left: 12, right: 12, child: IgnorePointer(child: Center(child: globoAviso(anuncio!)))),
                       ]),
                     ),
                   ]),
@@ -3428,7 +3448,7 @@ class _NotaVozState extends State<NotaVoz> {
         border: Border.all(color: const Color(0xFFA9CCF6), width: 1.2),
         boxShadow: const [BoxShadow(color: Color(0x1F1B5FC0), blurRadius: 5, offset: Offset(0, 2))],
       ),
-      child: Row(children: [
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
         GestureDetector(
           onTap: alternar,
           child: Container(
@@ -3445,7 +3465,7 @@ class _NotaVozState extends State<NotaVoz> {
         ),
         const SizedBox(width: 7),
         Expanded(
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
+          child: Padding(padding: const EdgeInsets.only(top: 5), child: Column(mainAxisSize: MainAxisSize.min, children: [
             Row(children: [
               Expanded(
                 child: LayoutBuilder(builder: (_, c) => GestureDetector(
@@ -3477,7 +3497,7 @@ class _NotaVozState extends State<NotaVoz> {
               ),
               if (widget.pie != null) widget.pie!,
             ]),
-          ]),
+          ])),
         ),
       ]),
     );
