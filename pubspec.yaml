@@ -1,7 +1,7 @@
 name: msn_casa
 description: Chat familiar estilo Messenger clasico
 publish_to: none
-version: 0.98.0+101
+version: 0.98.1+102
 environment:
   sdk: '>=3.3.0 <4.0.0'
 dependencies:
@@ -36,3 +36,7 @@ flutter:
     - assets/sonidos/
     - assets/imagenes/
     - assets/guinos/
+  fonts:
+    - family: Nunito
+      fonts:
+        - asset: assets/fuentes/Nunito.ttf
