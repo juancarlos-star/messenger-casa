@@ -12,6 +12,7 @@ import 'google.dart';
 import 'gmail.dart';
 import 'noticias.dart';
 import 'dibujo.dart';
+import 'destacados.dart';
 import 'enlaces.dart';
 import 'fuentes.dart';
 import 'funciones.dart';
@@ -2157,6 +2158,7 @@ class _Chat extends State<Chat> {
     final w = MediaQuery.of(context).size.width;
     final accion = await showMenu<VoidCallback>(context: context, position: RelativeRect.fromLTRB(w, 90, 8, 0), items: [
       op(Icons.search, 'Buscar en el chat', abrirBusqueda),
+      op(Icons.star, 'Mensajes destacados', () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PantallaDestacados()))),
       op(Icons.push_pin_outlined, 'Mensajes fijados', () => fijados.isEmpty ? aviso(context, 'No hay mensajes fijados.') : verFijados()),
       op(Icons.location_on_outlined, 'Compartir ubicación', compartirUbicacion),
       op(Icons.poll_outlined, 'Crear encuesta', crearEncuesta),
@@ -2271,6 +2273,7 @@ class _Chat extends State<Chat> {
           if (!borrado && m['file'] != null && '${m['file']['name']}'.endsWith('.guino'))
             ListTile(leading: const Icon(Icons.auto_fix_high), title: const Text('Ver guiño'), onTap: () => Navigator.pop(c, 'guino')),
           if (t.isNotEmpty && !borrado) ListTile(leading: const Icon(Icons.volume_up), title: const Text('Leer en voz alta'), onTap: () => Navigator.pop(c, 'leer')),
+          if (!borrado) ListTile(leading: const Icon(Icons.star_outline), title: const Text('Destacar'), onTap: () => Navigator.pop(c, 'destacar')),
           if (!borrado) ListTile(leading: const Icon(Icons.bookmark_add), title: const Text('Guardar para después'), onTap: () => Navigator.pop(c, 'guardar')),
           if (puedeEditar) ListTile(leading: const Icon(Icons.edit), title: const Text('Editar'), onTap: () => Navigator.pop(c, 'editar')),
           if (mio && !borrado)
@@ -2296,6 +2299,9 @@ class _Chat extends State<Chat> {
       }
     } else if (accion == 'leer') {
       leer(t);
+    } else if (accion == 'destacar') {
+      final f = m['file'];
+      await destacarMensaje(context, m, '${contacto['display_name']}', t.isNotEmpty ? t : (f is Map ? '📎 ${f['name']}' : ''));
     } else if (accion == 'guardar') {
       await guardarParaDespues(context, m);
     } else if (accion.startsWith('emoji:')) {
