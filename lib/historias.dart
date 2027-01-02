@@ -1,4 +1,5 @@
 // Historias de 24 horas: lista, creación y reproducción a pantalla completa
+import 'barra.dart';
 import 'dart:async';
 import 'dart:io';
 import 'package:flutter/material.dart';
@@ -194,6 +195,9 @@ class _Historias extends State<PantallaHistorias> {
         flexibleSpace: const DecoratedBox(
             decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFF5BA3E0), azul]))),
       ),
+      bottomNavigationBar: SafeArea(child: BarraMenu(2, (i) {
+        if (i != 2) Navigator.pop(context, i);
+      })),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: subiendo ? null : crear,
         icon: const Icon(Icons.add),

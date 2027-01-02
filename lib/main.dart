@@ -5,6 +5,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'album.dart';
+import 'barra.dart';
+import 'chats.dart';
 import 'ayudas.dart';
 import 'candado.dart';
 import 'cuenta.dart';
@@ -999,11 +1001,14 @@ class _Contactos extends State<Contactos> {
 
   Future<void> tocarMenu(int i) async {
     if (i == 3) return abrirMas();
+    if (i == 0) return;
     setState(() => pestana = i);
-    if (i == 2) {
-      await Navigator.push(context, MaterialPageRoute(builder: (_) => const PantallaHistorias()));
-      if (mounted) setState(() => pestana = 0);
-    }
+    final otra = await Navigator.push<int>(context,
+        MaterialPageRoute(builder: (_) => i == 1 ? const PantallaChats() : const PantallaHistorias()));
+    if (!mounted) return;
+    setState(() => pestana = 0);
+    cargar();
+    if (otra != null && otra != 0) tocarMenu(otra);
   }
 
   Widget img(String n, {BoxFit fit = BoxFit.contain}) => Image.asset('$_img$n', fit: fit, filterQuality: FilterQuality.medium);
@@ -1252,15 +1257,7 @@ class _Contactos extends State<Contactos> {
                     ),
                   ),
                   en(10, 1172, 652, 108, Semantics(button: true, label: 'Ir a jctecnologia.xyz', child: InkWell(onTap: abrirBlog))),
-                  // Menú inferior: el seleccionado se pinta de azul y lleva su barra
-                  for (final (i, cx) in const [(0, 84.0), (1, 253.0), (2, 420.0), (3, 587.0)]) ...[
-                    if (pestana == i) ...[
-                      en(cx - 62, 1302, 124, 90, IgnorePointer(child: img('ui_menu$i.png', fit: BoxFit.fill))),
-                      en(cx - 62, 1395, 124, 6,
-                          DecoratedBox(decoration: BoxDecoration(color: _azulSel, borderRadius: BorderRadius.circular(3 * k)))),
-                    ],
-                    en(cx - 75, 1300, 150, 106, InkWell(borderRadius: BorderRadius.circular(16 * k), onTap: () => tocarMenu(i))),
-                  ],
+                  en(8, 1290, 656, 126, BarraMenu(pestana, tocarMenu)),
                 ]),
               ),
             );
