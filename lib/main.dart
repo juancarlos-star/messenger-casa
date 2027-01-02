@@ -6,6 +6,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'album.dart';
 import 'barra.dart';
+import 'menu_mas.dart';
 import 'chats.dart';
 import 'ayudas.dart';
 import 'candado.dart';
@@ -978,7 +979,7 @@ class _Contactos extends State<Contactos> {
 
   Future<void> abrirMas() async {
     setState(() => pestana = 3);
-    final v = await abrirMenuPlus(context, menuContactos, abajo: 165 * k);
+    final v = await abrirMenuMas(context, 165 * k);
     if (!mounted) return;
     setState(() => pestana = 0);
     if (v == 'foto') menuFoto();
