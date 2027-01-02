@@ -8,7 +8,7 @@ cambia(d + 'MainActivity.kt', 'super.configureFlutterEngine(flutterEngine)',
     'super.configureFlutterEngine(flutterEngine)\n        Recordatorios.canal(applicationContext, flutterEngine.dartExecutor.binaryMessenger)')
 M = 'android/app/src/main/AndroidManifest.xml'
 p = '<uses-permission android:name="android.permission.%s"/>\n    '
-cambia(M, '<application', ''.join(p % x for x in ('USE_EXACT_ALARM', 'RECEIVE_BOOT_COMPLETED')) + '<application')
+cambia(M, '<application', ''.join(p % x for x in ('USE_EXACT_ALARM', 'RECEIVE_BOOT_COMPLETED', 'REQUEST_INSTALL_PACKAGES')) + '<application')
 cambia(M, '</application>', '''    <receiver android:name=".ReceptorRecordatorio" android:exported="false"><intent-filter><action android:name="android.intent.action.BOOT_COMPLETED"/><action android:name="android.intent.action.MY_PACKAGE_REPLACED"/></intent-filter></receiver>
         <activity android:name=".VerRecordatorio" android:exported="false" android:excludeFromRecents="true" android:taskAffinity="" android:theme="@android:style/Theme.Translucent.NoTitleBar"/>
     </application>''')
