@@ -178,54 +178,156 @@ class _Historias extends State<PantallaHistorias> {
     await cargar();
   }
 
-  // Foto del usuario con aro: azul si hay algo sin ver, gris si ya se vio
-  Widget aro(String usuario, int version, bool nueva) => Container(
-        padding: const EdgeInsets.all(2.5),
-        decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: nueva ? const Color(0xFF0A68F5) : const Color(0xFFB7C3D4), width: 2.5)),
-        child: Avatar(usuario, version, 48, '', punto: false),
-      );
+  String busca = '', filtro = 'Todas';
+
+  Future<void> opciones(String v) async {
+    try {
+      if (v == 'texto') await crearTexto();
+      if (v == 'vistas') {
+        for (final h in historias.where((h) => h['username'] != yo && h['vista'] != true)) {
+          await api('POST', 'historias/${h['id']}/vista');
+        }
+      }
+      await cargar();
+    } catch (e) {
+      if (mounted) aviso(context, e);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    final otras = porPersona, propias = mias;
+    final propias = mias;
+    final otras = porPersona.where((g) => '${g.first['display_name']}'.toLowerCase().contains(busca.toLowerCase())).toList();
+    bool nueva(List<Map> g) => g.any((h) => h['vista'] != true);
+    final recientes = filtro == 'Vistas' ? <List<Map>>[] : otras.where(nueva).toList();
+    final vistas = filtro == 'Sin ver' ? <List<Map>>[] : otras.where((g) => !nueva(g)).toList();
+
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Historias'),
-        foregroundColor: Colors.white,
-        flexibleSpace: const DecoratedBox(
-            decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFF5BA3E0), azul]))),
-      ),
-      bottomNavigationBar: SafeArea(child: BarraMenu(2, (i) {
-        if (i != 2) Navigator.pop(context, i);
-      })),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: subiendo ? null : crear,
-        icon: const Icon(Icons.add),
-        label: Text(subiendo ? 'Publicando…' : 'Crear historia'),
-      ),
-      body: cargando
-          ? const Center(child: CircularProgressIndicator())
-          : RefreshIndicator(
-              onRefresh: cargar,
-              child: ListView(padding: const EdgeInsets.only(bottom: 90), children: [
-                if (subiendo) const LinearProgressIndicator(),
-                ListTile(
-                  leading: aro(yo, miAvatar, false),
-                  title: const Text('Mi historia', style: TextStyle(fontWeight: FontWeight.bold)),
-                  subtitle: Text(propias.isEmpty ? 'Toca para crear una' : '${propias.length} publicada${propias.length == 1 ? '' : 's'} · ${_hace(propias.last['created_at'] as int)}'),
-                  onTap: propias.isEmpty ? crear : () => ver([propias], 0),
+      backgroundColor: const Color(0xFFD6ECFF),
+      resizeToAvoidBottomInset: false,
+      body: MediaQuery(
+        data: MediaQuery.of(context).copyWith(textScaler: TextScaler.noScaling),
+        child: LayoutBuilder(builder: (_, caja) {
+          final a = caja.maxWidth / 672, b = caja.maxHeight / 1456, k = a < b ? a : b;
+          Widget en(double x, double y, double w, double h, Widget hijo) =>
+              Positioned(left: x * k, top: y * k, width: w * k, height: h * k, child: hijo);
+          TextStyle letra(double t, [FontWeight p = FontWeight.w400, Color c = const Color(0xFF06152F)]) =>
+              TextStyle(fontFamily: 'Nunito', fontSize: t * k, fontWeight: p, color: c);
+
+          Widget seccion(String t) => SizedBox(
+                height: 58 * k,
+                child: Row(children: [
+                  Text(t, style: letra(27, FontWeight.w800, const Color(0xFF0B5198))),
+                  SizedBox(width: 18 * k),
+                  Expanded(child: Container(height: 2 * k, color: const Color(0x773F8FD0))),
+                ]),
+              );
+
+          // Miniatura de la última historia
+          Widget mini(Map h) => ClipRRect(
+                borderRadius: BorderRadius.circular(16 * k),
+                child: SizedBox(
+                  width: 85 * k,
+                  height: 85 * k,
+                  child: h['tipo'] == 'image'
+                      ? Image.network('https://$host${h['url']}', headers: {'Authorization': 'Bearer $token'}, fit: BoxFit.cover, cacheWidth: 250)
+                      : ColoredBox(color: _color(h), child: Icon(h['tipo'] == 'video' ? Icons.play_arrow : Icons.text_fields, color: Colors.white, size: 44 * k)),
                 ),
-                const Divider(),
-                if (otras.isEmpty) const Padding(padding: EdgeInsets.all(24), child: Text('Tus contactos no han publicado historias en las últimas 24 horas.', textAlign: TextAlign.center)),
-                for (var i = 0; i < otras.length; i++)
-                  ListTile(
-                    leading: aro('${otras[i].first['username']}', (otras[i].first['avatar'] ?? 0) as int, otras[i].any((h) => h['vista'] != true)),
-                    title: Text('${otras[i].first['display_name']}'),
-                    subtitle: Text(_hace(otras[i].last['created_at'] as int)),
-                    onTap: () => ver(otras, i),
+              );
+
+          Widget fila(String usuario, int version, String titulo, String sub, bool azulAro, VoidCallback f, {Widget? fin, bool mas = false}) => Container(
+                height: 125 * k,
+                margin: EdgeInsets.only(bottom: 8 * k),
+                decoration: const BoxDecoration(image: DecorationImage(image: AssetImage('assets/imagenes/globo_chat.png'), fit: BoxFit.fill)),
+                child: InkWell(
+                  onTap: f,
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 22 * k),
+                    child: Row(children: [
+                      Stack(children: [
+                        Container(
+                          width: 88 * k,
+                          height: 88 * k,
+                          padding: EdgeInsets.all(4 * k),
+                          decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: azulAro ? const Color(0xFF0A68F5) : const Color(0xFF8FA9C8), width: 4 * k)),
+                          child: Avatar(usuario, version, 72 * k, '', punto: false),
+                        ),
+                        if (mas)
+                          Positioned(right: 0, bottom: 0, child: CircleAvatar(radius: 16 * k, backgroundColor: const Color(0xFF0A68F5), child: Icon(Icons.add, size: 26 * k, color: Colors.white))),
+                      ]),
+                      SizedBox(width: 22 * k),
+                      Expanded(
+                        child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Text(titulo, maxLines: 1, overflow: TextOverflow.ellipsis, style: letra(30, FontWeight.w700)),
+                          Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: letra(23, FontWeight.w400, const Color(0xFF3D536E))),
+                        ]),
+                      ),
+                      if (fin != null) fin,
+                    ]),
                   ),
+                ),
+              );
+
+          Widget persona(List<Map> g) => fila('${g.first['username']}', (g.first['avatar'] ?? 0) as int, '${g.first['display_name']}',
+              _hace(g.last['created_at'] as int), nueva(g), () => ver(otras, otras.indexOf(g)), fin: mini(g.last));
+
+          return Align(
+            alignment: Alignment.topCenter,
+            child: SizedBox(
+              width: 672 * k,
+              height: 1456 * k,
+              child: Stack(children: [
+                Positioned.fill(child: Image.asset('assets/imagenes/fondo_hist.jpg', fit: BoxFit.fill)),
+                en(515, 95, 80, 72, InkWell(onTap: subiendo ? null : crear)),
+                en(605, 95, 60, 72, PopupMenuButton<String>(
+                  onSelected: opciones,
+                  itemBuilder: (_) => const [
+                    PopupMenuItem(value: 'texto', child: Text('Historia de texto')),
+                    PopupMenuItem(value: 'vistas', child: Text('Marcar todas como vistas')),
+                    PopupMenuItem(value: 'actualizar', child: Text('Actualizar')),
+                  ],
+                  child: const SizedBox.expand(),
+                )),
+                en(96, 218, 440, 60, ColoredBox(
+                  color: const Color(0xFFDCEEFF),
+                  child: TextField(
+                    onChanged: (v) => setState(() => busca = v),
+                    style: letra(27),
+                    decoration: InputDecoration(border: InputBorder.none, isDense: true,
+                        contentPadding: EdgeInsets.all(12 * k), hintText: 'Buscar historias…', hintStyle: letra(27, FontWeight.w400, const Color(0xFF3D536E))),
+                  ),
+                )),
+                en(578, 210, 78, 76, PopupMenuButton<String>(
+                  tooltip: 'Filtrar',
+                  initialValue: filtro,
+                  onSelected: (v) => setState(() => filtro = v),
+                  itemBuilder: (_) => [for (final f in ['Todas', 'Sin ver', 'Vistas']) PopupMenuItem(value: f, child: Text(f))],
+                  child: const SizedBox.expand(),
+                )),
+                en(24, 300, 624, 940, cargando
+                    ? const Center(child: CircularProgressIndicator())
+                    : RefreshIndicator(
+                        onRefresh: cargar,
+                        child: ListView(padding: EdgeInsets.zero, physics: const AlwaysScrollableScrollPhysics(), children: [
+                          if (subiendo) const LinearProgressIndicator(),
+                          seccion('MI HISTORIA'),
+                          fila(yo, miAvatar, 'Mi historia', propias.isEmpty ? 'Añadir a mi historia' : _hace(propias.last['created_at'] as int),
+                              propias.isNotEmpty, propias.isEmpty ? crear : () => ver([propias], 0),
+                              mas: propias.isEmpty, fin: propias.isEmpty ? null : mini(propias.last)),
+                          if (recientes.isNotEmpty) seccion('RECIENTES'),
+                          for (final g in recientes) persona(g),
+                          if (vistas.isNotEmpty) seccion('VISTAS'),
+                          for (final g in vistas) persona(g),
+                        ]),
+                      )),
+                en(8, 1250, 656, 126, BarraMenu(2, (i) {
+                  if (i != 2) Navigator.pop(context, i);
+                })),
               ]),
             ),
+          );
+        }),
+      ),
     );
   }
 }
