@@ -1876,7 +1876,7 @@ class _Chat extends State<Chat> {
     try {
       final ruta = await bajar(f);
       final r = await sinSonido(() => OpenFilex.open(ruta));
-      if (mounted && r.type != ResultType.done) aviso(context, 'No hay ninguna app para abrir este archivo.');
+      if (mounted && r.type != ResultType.done) aviso(context, 'No se pudo abrir el archivo: ${r.message}');
     } catch (e) {
       if (mounted) aviso(context, e);
     }
