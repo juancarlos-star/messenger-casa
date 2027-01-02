@@ -254,9 +254,11 @@ object Emergente {
     }
 
     // Tarjeta de llamada entrante: mismo fondo que los avisos, con los botones Atender y Colgar de la imagen modelo
-    const val BTN_Y = 520f
-    const val ATENDER_X = 76f
-    const val COLGAR_X = 664f
+    const val BTN_Y = 350f
+    const val ATENDER_X = 450f
+    const val COLGAR_X = 840f
+    const val BTN_W = 350f
+    const val BTN_H = 120f
 
     // Enciende la pantalla aunque el móvil esté dormido o bloqueado
     @Suppress("DEPRECATION")
@@ -281,13 +283,13 @@ object Emergente {
         val img = BitmapFactory.decodeResource(c.resources, R.drawable.emergente_fondo, sin)
         val l = Canvas(img)
         val pincel = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-        fotoConMarco(l, c, RectF(110f, 200f, 390f, 480f), d.foto, d.estado)
-        recurso(c, "btn_atender.png")?.let { l.drawBitmap(it, ATENDER_X, BTN_Y, pincel) }
-        recurso(c, "btn_colgar.png")?.let { l.drawBitmap(it, COLGAR_X, BTN_Y, pincel) }
+        fotoConMarco(l, c, RectF(46f, 31f, 401f, 384f), d.foto, d.estado)
+        recurso(c, "btn_atender.png")?.let { l.drawBitmap(it, null, RectF(ATENDER_X, BTN_Y, ATENDER_X + BTN_W, BTN_Y + BTN_H), pincel) }
+        recurso(c, "btn_colgar.png")?.let { l.drawBitmap(it, null, RectF(COLGAR_X, BTN_Y, COLGAR_X + BTN_W, BTN_Y + BTN_H), pincel) }
         val tp = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 76f; color = Color.rgb(30, 40, 60); typeface = Typeface.DEFAULT_BOLD }
-        l.drawText(TextUtils.ellipsize(d.nombre, tp, 740f, TextUtils.TruncateAt.END).toString(), 450f, 305f, tp)
+        l.drawText(TextUtils.ellipsize(d.nombre, tp, 600f, TextUtils.TruncateAt.END).toString(), 450f, 150f, tp)
         val sub = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 58f; color = Color.rgb(60, 75, 95) }
-        l.drawText(if (video) "Videollamada entrante" else "Llamada entrante", 450f, 400f, sub)
+        l.drawText(if (video) "Videollamada entrante" else "Llamada entrante", 450f, 250f, sub)
         return Tarjeta(img, d.usuario)
     }
 
@@ -352,8 +354,8 @@ object Emergente {
                     return@setOnTouchListener true
                 }
                 quitarLlamada(c)
-                val atender = y in BTN_Y..(BTN_Y + 184f) && x in ATENDER_X..(ATENDER_X + 536f)
-                val colgar = y in BTN_Y..(BTN_Y + 184f) && x in COLGAR_X..(COLGAR_X + 536f)
+                val atender = y in BTN_Y..(BTN_Y + BTN_H) && x in ATENDER_X..(ATENDER_X + BTN_W)
+                val colgar = y in BTN_Y..(BTN_Y + BTN_H) && x in COLGAR_X..(COLGAR_X + BTN_W)
                 if (atender || colgar) {
                     respuesta = if (atender) "ok" else "no"
                     respuestaHasta = System.currentTimeMillis() + 25000
@@ -549,25 +551,25 @@ object Emergente {
         val fondo = BitmapFactory.decodeResource(c.resources, R.drawable.emergente_fondo, sin)
         val lienzo = Canvas(fondo)
         val pincel = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-        val hueco = RectF(120f, 270f, 465f, 615f)
+        val hueco = RectF(46f, 31f, 401f, 384f)
         fotoConMarco(lienzo, c, hueco, foto, estado)
-        val tp = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 56f; color = Color.BLACK }
+        val tp = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 66f; color = Color.rgb(5, 12, 40) }
         val negrita = TextPaint(tp).apply { typeface = android.graphics.Typeface.DEFAULT_BOLD }
         val corto = TextUtils.ellipsize(nombre, negrita, 500f, TextUtils.TruncateAt.END).toString()
-        lienzo.drawText(corto, 525f, 343f, negrita)
-        lienzo.drawText(" dice:", 525f + negrita.measureText(corto), 343f, tp)
+        lienzo.drawText(corto, 440f, 140f, negrita)
+        lienzo.drawText(" dice:", 440f + negrita.measureText(corto), 140f, tp)
         lienzo.save()
-        lienzo.translate(525f, 365f)
-        StaticLayout.Builder.obtain(texto, 0, texto.length, tp, 670)
+        lienzo.translate(440f, 170f)
+        StaticLayout.Builder.obtain(texto, 0, texto.length, tp, 720)
             .setAlignment(Layout.Alignment.ALIGN_NORMAL)
-            .setMaxLines(3)
+            .setMaxLines(2)
             .setEllipsize(TextUtils.TruncateAt.END)
             .build().draw(lienzo)
         lienzo.restore()
         tp.color = Color.rgb(0, 102, 204)
-        tp.textSize = 66f
-        tp.textAlign = Paint.Align.RIGHT
-        lienzo.drawText("Opciones", 1185f, 672f, tp)
+        tp.textSize = 56f
+        tp.textAlign = Paint.Align.LEFT
+        lienzo.drawText("Opciones", 622f, 436f, tp)
         return fondo
     }
 

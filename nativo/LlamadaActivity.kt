@@ -196,9 +196,9 @@ class LlamadaActivity : Activity() {
             cerrarPantalla()
             return
         }
-        val dentro = y >= Emergente.BTN_Y && y <= Emergente.BTN_Y + 184f
-        if (dentro && x >= Emergente.ATENDER_X && x <= Emergente.ATENDER_X + 536f) atender()
-        else if (dentro && x >= Emergente.COLGAR_X && x <= Emergente.COLGAR_X + 536f) colgar()
+        val dentro = y >= Emergente.BTN_Y && y <= Emergente.BTN_Y + Emergente.BTN_H
+        if (dentro && x >= Emergente.ATENDER_X && x <= Emergente.ATENDER_X + Emergente.BTN_W) atender()
+        else if (dentro && x >= Emergente.COLGAR_X && x <= Emergente.COLGAR_X + Emergente.BTN_W) colgar()
     }
 
     private fun atender() {
